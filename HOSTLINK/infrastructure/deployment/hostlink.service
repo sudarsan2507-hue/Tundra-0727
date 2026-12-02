@@ -1,0 +1,16 @@
+# systemd unit: starts the stack at boot and restarts it on failure.
+# Install: sudo cp hostlink.service /etc/systemd/system/ && sudo systemctl enable --now hostlink
+[Unit]
+Description=HOSTLINK stack
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/hostlink/HOSTLINK
+ExecStart=/usr/bin/docker compose -f infrastructure/docker-compose.yml --env-file infrastructure/.env up -d --build
+ExecStop=/usr/bin/docker compose -f infrastructure/docker-compose.yml --env-file infrastructure/.env down
+
+[Install]
+WantedBy=multi-user.target

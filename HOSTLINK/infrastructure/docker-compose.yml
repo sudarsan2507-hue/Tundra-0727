@@ -1,0 +1,70 @@
+# Production stack. Run from the HOSTLINK/ directory:
+#   docker compose -f infrastructure/docker-compose.yml --env-file infrastructure/.env up -d --build
+name: hostlink
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: hostlink
+      POSTGRES_USER: hostlink
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hostlink"]
+      interval: 10s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  backend:
+    build: { context: .., dockerfile: infrastructure/docker/backend.Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      HOSTLINK_ENV: production
+      HOSTLINK_PUBLIC_URL: https://${HOSTLINK_DOMAIN}
+      HOSTLINK_CORS_ORIGINS: https://${HOSTLINK_DOMAIN}
+      HOSTLINK_DATABASE_URL: postgresql+asyncpg://hostlink:${POSTGRES_PASSWORD}@db:5432/hostlink
+      HOSTLINK_REDIS_URL: redis://redis:6379/0
+      HOSTLINK_JWT_SECRET: ${HOSTLINK_JWT_SECRET:?run python -m app.cli gen-keys}
+      HOSTLINK_DATA_KEY: ${HOSTLINK_DATA_KEY:?run python -m app.cli gen-keys}
+      HOSTLINK_TURN_URLS: turn:${HOSTLINK_DOMAIN}:3478?transport=udp,turn:${HOSTLINK_DOMAIN}:3478?transport=tcp
+      HOSTLINK_TURN_SECRET: ${HOSTLINK_TURN_SECRET:?set HOSTLINK_TURN_SECRET}
+      HOSTLINK_STUN_URLS: stun:${HOSTLINK_DOMAIN}:3478
+      HOSTLINK_FILE_STORAGE_DIR: /data/files
+      HOSTLINK_BOOTSTRAP_ADMIN_USER: ${HOSTLINK_ADMIN_USER:-}
+      HOSTLINK_BOOTSTRAP_ADMIN_PASSWORD: ${HOSTLINK_ADMIN_PASSWORD:-}
+      HOSTLINK_LOG_JSON: "true"
+      HOSTLINK_TRUST_PROXY_HEADERS: "true"
+    volumes: [files:/data/files]
+    expose: ["8000"]
+
+  web:
+    build: { context: .., dockerfile: infrastructure/docker/dashboard.Dockerfile }
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      HOSTLINK_DOMAIN: ${HOSTLINK_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: [caddy_data:/data, caddy_config:/config]
+
+  turn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host   # TURN needs the public IP and the relay port range
+    command: ["-c", "/etc/coturn/turnserver.conf", "--static-auth-secret=${HOSTLINK_TURN_SECRET}", "--external-ip=${PUBLIC_IP:?set PUBLIC_IP}"]
+    volumes: ["./docker/turnserver.conf:/etc/coturn/turnserver.conf:ro"]
+
+volumes:
+  pgdata:
+  files:
+  caddy_data:
+  caddy_config:
