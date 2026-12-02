@@ -1,0 +1,45 @@
+# Caddy obtains and renews Let's Encrypt certificates automatically for {$HOSTLINK_DOMAIN}.
+{
+	email {$ACME_EMAIL}
+}
+
+{$HOSTLINK_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# REST API, device WSS and dashboard WSS -> FastAPI
+	@backend path /api/* /ws/* /healthz /readyz
+	handle @backend {
+		request_body /api/v1/sessions/*/files/* {
+			max_size 210MB
+		}
+		reverse_proxy backend:8000 {
+			# keep long-lived WebSockets open
+			flush_interval -1
+			transport http {
+				read_timeout 0
+			}
+		}
+	}
+
+	# /metrics is internal only
+	@metrics path /metrics
+	respond @metrics 404
+
+	handle {
+		root * /srv/dashboard
+		header Content-Security-Policy "default-src 'self'; connect-src 'self' wss://{$HOSTLINK_DOMAIN}; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		try_files {path} /index.html
+		file_server
+	}
+	log {
+		output stdout
+		format json
+	}
+}

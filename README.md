@@ -16,3 +16,7 @@ Open the shown URL (usually http://localhost:5173).
 - **A**: arm/disarm glitch intensity
 - **Esc**: reset
 
+
+## HOSTLINK
+
+The `HOSTLINK/` folder holds a separate project: a remote assistance platform for Android devices you own. See [HOSTLINK/README.md](HOSTLINK/README.md).

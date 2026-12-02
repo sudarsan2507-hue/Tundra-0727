@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HOSTLINK Client</string>
+    <string name="accessibility_label">HOSTLINK remote control</string>
+    <string name="accessibility_description">Lets the HOSTLINK host you paired perform taps, swipes, navigation and text entry on this device, only during a remote session you have accepted. A notification is shown for the whole session and you can end it at any time.</string>
+</resources>
