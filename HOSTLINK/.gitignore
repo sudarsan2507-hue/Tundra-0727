@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+backend/data/
+*.db
+# Node
+node_modules/
+dist/
+# Android
+android-client/.gradle/
+android-client/build/
+android-client/app/build/
+android-client/local.properties
+*.apk
+*.jks
+*.keystore
+# Secrets
+.env
+infrastructure/.env
+sim*.json
+*.tsbuildinfo
