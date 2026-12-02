@@ -38,5 +38,5 @@ $PY -m tools.webrtc_sim_device --state "$WORK/sim.json" --input-log "$WORK/input
 PIDS+=($!)
 sleep 1
 cd "$HERE"
-NODE_PATH="${NODE_PATH:-$(npm root -g)}" INPUT_LOG="$WORK/inputs.jsonl" OUT_DIR="$OUT" node e2e-browser.mjs
+NODE_PATH="${NODE_PATH:-$(npm root -g)}" INPUT_LOG="$WORK/inputs.jsonl" OUT_DIR="$OUT" node "${E2E_SCRIPT:-e2e-browser.mjs}"
 echo "artifacts in $OUT (logs in $WORK)"
