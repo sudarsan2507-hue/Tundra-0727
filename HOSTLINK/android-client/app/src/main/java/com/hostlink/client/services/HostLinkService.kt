@@ -118,7 +118,8 @@ class HostLinkService : Service(), HlpClient.Listener {
         endSession("owner disconnected HOSTLINK", notifyHost = true)
         main.postDelayed({
             client?.shutdown(); client = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) stopForeground(STOP_FOREGROUND_REMOVE)
+            else @Suppress("DEPRECATION") stopForeground(true)
             stopSelf()
         }, 300)
         app.accessLog.add("connection.disabled", "owner turned the connection off")

@@ -43,6 +43,9 @@ android {
         // CI runs lintDebug: fail on calls to APIs newer than minSdk.
         checkOnly += "NewApi"
         abortOnError = true
+        // Print every lint problem in the build log, not just the first one.
+        textReport = true
+        textOutput = file("stdout")
     }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
