@@ -1,5 +1,6 @@
 package com.hostlink.client.ui
 
+import com.hostlink.client.streaming.wholeScreenCaptureIntent
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
@@ -56,7 +57,7 @@ class SessionRequestActivity : Activity() {
         granted = boxes.mapValues { it.value.isChecked && it.value.isEnabled }
         if (granted["screen"] == true) {
             val mpm = getSystemService(MediaProjectionManager::class.java)!!
-            @Suppress("DEPRECATION") startActivityForResult(mpm.createScreenCaptureIntent(), REQ_CAPTURE)
+            @Suppress("DEPRECATION") startActivityForResult(mpm.wholeScreenCaptureIntent(), REQ_CAPTURE)
         } else {
             HostLinkService.current?.acceptSession(granted, null)
             finish()
