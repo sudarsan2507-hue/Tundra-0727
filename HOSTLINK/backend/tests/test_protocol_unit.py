@@ -92,3 +92,15 @@ def test_rbac():
     assert has_permission("operator", "commands.send")
     assert not has_permission("viewer", "commands.send")
     assert not has_permission("viewer", "nonexistent.perm")
+
+
+def test_data_key_accepts_non_fernet_text(monkeypatch):
+    """Render's generateValue gives standard base64 (with + and /), which Fernet rejects as-is."""
+    from app.authentication import device_crypto as dc
+    from app.config import get_settings
+    for key in ["q+/Zr3x1Wm0vYd8a2bQ7kL5nP9sT4uV6wX8yA0cE2gI=", "just some text", None]:
+        monkeypatch.setattr(get_settings(), "data_key", key)
+        dc.reset_cache()
+        token = dc.encrypt_secret(b"secret-bytes")
+        assert dc.decrypt_secret(token) == b"secret-bytes"
+    dc.reset_cache()

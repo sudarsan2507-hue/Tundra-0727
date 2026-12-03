@@ -33,8 +33,18 @@ def _get_fernet() -> Fernet:
                 raise RuntimeError("HOSTLINK_DATA_KEY must be set in production")
             log.warning("HOSTLINK_DATA_KEY not set: generating an ephemeral key (devices must re-pair after restart)")
             key = Fernet.generate_key().decode()
-        _fernet = Fernet(key.encode())
+        _fernet = Fernet(_normalise_key(key))
     return _fernet
+
+
+def _normalise_key(key: str) -> bytes:
+    """Accept a proper Fernet key, or any other secret text (e.g. a hosting provider's generated
+    value in standard base64): the latter is turned into a Fernet key with SHA-256."""
+    try:
+        Fernet(key.encode())
+        return key.encode()
+    except ValueError:
+        return base64.urlsafe_b64encode(hashlib.sha256(key.encode()).digest())
 
 
 def reset_cache() -> None:

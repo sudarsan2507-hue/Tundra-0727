@@ -44,6 +44,8 @@ async def lifespan(app: FastAPI):
             raise RuntimeError("production requires HOSTLINK_DATA_KEY and HOSTLINK_JWT_SECRET (>=32 chars)")
         if not s.public_url.startswith("https://"):
             raise RuntimeError("production requires an https:// HOSTLINK_PUBLIC_URL")
+    from .authentication.device_crypto import encrypt_secret
+    encrypt_secret(b"startup-check")  # fail at start-up, not at the first pairing, if the data key is unusable
     dbs.init_engine(s.database_url)
     await dbs.create_all()
     await bootstrap_admin()
