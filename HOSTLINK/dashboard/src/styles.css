@@ -74,3 +74,29 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .meter { height: 10px; background: #0c1015; border-radius: 99px; overflow: hidden; }
 .meter.small { height: 6px; width: 120px; }
 .meter div { height: 100%; background: var(--accent); }
+
+/* ---- session page: phone on the left, actions on the right, fitted to the window ---- */
+.session-page { display: flex; flex-direction: column; height: calc(100vh - 3rem); }
+.session-page h1 { margin-bottom: .6rem; }
+.session-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: auto minmax(320px, 1fr); gap: 1rem; }
+.session-left { margin: 0; display: flex; flex-direction: column; min-height: 0; }
+.session-left .remote { flex: 1; min-height: 0; }
+.session-left .screen { flex: 1; min-height: 0; height: auto; width: auto; max-width: 100%; align-self: center; }
+.session-right { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: .3rem; }
+.screen { overscroll-behavior: contain; }
+.remote-bar.keys { justify-content: center; }
+.qdot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--muted); cursor: help; }
+.qdot.green { background: var(--green); } .qdot.amber { background: var(--amber); } .qdot.red { background: var(--red); }
+.settings { position: relative; }
+.settings summary { list-style: none; cursor: pointer; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: #212833; }
+.settings summary::-webkit-details-marker { display: none; }
+.settings-pop { position: absolute; z-index: 5; top: 2.4rem; left: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .7rem; display: flex; flex-direction: column; gap: .5rem; min-width: 220px; }
+/* phone turned sideways: give the picture most of the width */
+.session-grid.landscape { grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); }
+.session-grid.landscape .session-left .screen { width: 100%; height: auto; flex: 0 1 auto; max-height: 100%; }
+@media (max-width: 1100px) {
+  .session-page { height: auto; }
+  .session-grid { grid-template-columns: 1fr; }
+  .session-left .screen { height: 70vh; flex: none; }
+  .session-right { overflow: visible; }
+}

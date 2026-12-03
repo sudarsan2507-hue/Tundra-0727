@@ -10,6 +10,7 @@ appends every REMOTE_INPUT it receives to --input-log. Requires `pip install aio
 from __future__ import annotations
 
 import argparse
+import os
 import asyncio
 import base64
 import fractions
@@ -37,11 +38,13 @@ class PatternTrack(VideoStreamTrack):
 
     async def recv(self) -> VideoFrame:
         pts, time_base = await self.next_timestamp()
-        img = np.zeros((640, 360, 3), np.uint8)
+        # HOSTLINK_SIM_LANDSCAPE=1 simulates a phone turned sideways (640x360).
+        w, h = (640, 360) if os.environ.get("HOSTLINK_SIM_LANDSCAPE") else (360, 640)
+        img = np.zeros((h, w, 3), np.uint8)
         img[:, :] = (30, 60, 90)
-        y = (self.n * 8) % 640
+        y = (self.n * 8) % h
         img[y:y + 40, :] = (63, 182, 255)
-        img[20:60, 20:340] = (240, 240, 240)
+        img[20:60, 20:w - 20] = (240, 240, 240)
         self.n += 1
         frame = VideoFrame.from_ndarray(img, format="rgb24")
         frame.pts, frame.time_base = pts, time_base

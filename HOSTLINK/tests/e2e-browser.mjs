@@ -34,14 +34,14 @@ try {
   await page.waitForSelector(".badge:has-text('active')");
   step("session active (device accepted)");
 
-  if (process.env.FORCE_TURN) await page.check("text=Force TURN relay");
+  if (process.env.FORCE_TURN) { await page.click(".settings summary"); await page.check("text=Force TURN relay"); await page.click(".settings summary"); }
   await page.click("button:has-text('Start screen view')");
   await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.videoWidth > 0 && v.currentTime > 0.5; }, null, { timeout: 30000 });
   const dims = await page.evaluate(() => { const v = document.querySelector("video"); return `${v.videoWidth}x${v.videoHeight}`; });
   step(`WebRTC video playing: ${dims}`);
-  await page.waitForSelector(".stats >> text=fps");
+  await page.waitForSelector(".qdot");
   await page.waitForTimeout(2500);
-  const stats = await page.textContent(".stats");
+  const stats = await page.getAttribute(".qdot", "title");
   step(`stats: ${stats}`);
   if (process.env.FORCE_TURN && !stats.includes("(TURN)")) throw new Error("expected a TURN relay route");
   await page.screenshot({ path: `${OUT}/03-remote-session.png` });
@@ -52,9 +52,19 @@ try {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3, { steps: 8 });
   await page.mouse.up();
-  await page.fill("input[placeholder^='Type text']", "hello hostlink");
-  await page.click("button:has-text('Send text')");
-  await page.click("button:has-text('Back')");
+  // mouse wheel over the phone must scroll the phone, not the web page
+  const before = await page.evaluate(() => [window.scrollY, document.querySelector(".session-right")?.scrollTop ?? 0]);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => [window.scrollY, document.querySelector(".session-right")?.scrollTop ?? 0]);
+  if (before.join() !== after.join()) throw new Error(`page scrolled under the phone: ${before} -> ${after}`);
+  const pageFits = await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
+  if (!pageFits) throw new Error("session page does not fit the window");
+  step("wheel over phone did not scroll the page; session page fits the window");
+  await page.fill("input[placeholder^='Type into']", "hello hostlink");
+  await page.click("button:text-is('Send')");
+  await page.click("button[title='Back']");
   await page.click("button:has-text('Device info')");
   await page.click("button:has-text('Refresh device info')");
   await page.waitForSelector("pre.json >> text=WebRTC Sim");
@@ -64,7 +74,7 @@ try {
   const inputs = fs.readFileSync(INPUT_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const kinds = inputs.map((i) => i.action);
   step(`device received inputs: ${JSON.stringify(inputs.map(({ ts, ...r }) => r))}`);
-  for (const k of ["tap", "swipe", "text", "key"]) if (!kinds.includes(k)) throw new Error(`missing ${k} input`);
+  for (const k of ["tap", "swipe", "text", "key", "scroll"]) if (!kinds.includes(k)) throw new Error(`missing ${k} input`);
   const tap = inputs.find((i) => i.action === "tap");
   if (Math.abs(tap.x - 0.5) > 0.02 || Math.abs(tap.y - 0.5) > 0.02) throw new Error(`tap mapped wrongly: ${tap.x},${tap.y}`);
 

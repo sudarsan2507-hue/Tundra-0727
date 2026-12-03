@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { classify, toVideoCoords, wheelToScroll, type Pt, type RemoteInput } from "../services/gestures";
 import { live } from "../services/live";
 import { ScreenViewer, type StreamStats } from "../services/webrtc";
 
-interface Props { sessionId: string; canInput: boolean; canScreen: boolean }
+interface Props { sessionId: string; canInput: boolean; canScreen: boolean; onAspect?: (aspect: number) => void }
 
-export default function RemoteScreen({ sessionId, canInput, canScreen }: Props) {
+export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const viewer = useRef<ScreenViewer | null>(null);
   const down = useRef<Pt | null>(null);
@@ -15,7 +15,8 @@ export default function RemoteScreen({ sessionId, canInput, canScreen }: Props) 
   const [state, setState] = useState<string>("idle");
   const [stats, setStats] = useState<StreamStats | null>(null);
   const [text, setText] = useState("");
-  const [opts, setOpts] = useState({ max_width: 720, max_fps: 15, max_kbps: 1500 });
+  const [opts, setOpts] = useState({ max_width: 1080, max_fps: 30, max_kbps: 3000 });
+  const [aspect, setAspect] = useState(9 / 19.5);
   const [note, setNote] = useState<string | null>(null);
 
   const send = (data: RemoteInput) => {
@@ -85,7 +86,24 @@ export default function RemoteScreen({ sessionId, canInput, canScreen }: Props) 
     if (!p) return;
     send(classify(start, { ...p, t: performance.now() }));
   };
-  const onWheel = (e: WheelEvent) => { const p = point(e); if (p) send(wheelToScroll(e.deltaX, e.deltaY, p)); };
+  // Native, non-passive listener: React's onWheel is passive, so it cannot stop the page from scrolling.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    let last = 0;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const now = performance.now();
+      if (now - last < 250) return; // one phone scroll per wheel "flick"
+      last = now;
+      const p = toVideoCoords(e.clientX, e.clientY, v.getBoundingClientRect(), v.videoWidth, v.videoHeight);
+      if (p) sendRef.current(wheelToScroll(e.deltaX, e.deltaY, p));
+    };
+    v.addEventListener("wheel", onWheel, { passive: false });
+    return () => v.removeEventListener("wheel", onWheel);
+  }, []);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Backspace") { send({ action: "key", key: "backspace" }); e.preventDefault(); }
     else if (e.key === "Enter") { send({ action: "key", key: "enter" }); e.preventDefault(); }
@@ -94,52 +112,56 @@ export default function RemoteScreen({ sessionId, canInput, canScreen }: Props) 
   };
 
   const streaming = !!viewer.current;
+  const dot = stats ? (stats.quality === "good" ? "green" : stats.quality === "fair" ? "amber" : stats.quality === "poor" ? "red" : "grey") : "grey";
+  const statsTitle = stats ? `${stats.width}×${stats.height} · ${stats.fps} fps · ${stats.kbps} kbps · RTT ${stats.rttMs ?? "–"} ms · ${stats.route}` : "";
   return (
     <div className="remote">
       <div className="remote-bar">
         {!streaming
           ? <button className="primary" disabled={!canScreen} onClick={startStream}>Start screen view</button>
           : <button onClick={stopStream}>Stop screen view</button>}
-        <label className="inline">Max width
-          <select value={opts.max_width} onChange={(e) => setOpts({ ...opts, max_width: +e.target.value })}>
-            {[480, 720, 1080].map((w) => <option key={w}>{w}</option>)}
-          </select></label>
-        <label className="inline">FPS
-          <select value={opts.max_fps} onChange={(e) => setOpts({ ...opts, max_fps: +e.target.value })}>
-            {[5, 10, 15, 24, 30].map((w) => <option key={w}>{w}</option>)}
-          </select></label>
-        <label className="inline">kbps
-          <select value={opts.max_kbps} onChange={(e) => setOpts({ ...opts, max_kbps: +e.target.value })}>
-            {[300, 800, 1500, 3000].map((w) => <option key={w}>{w}</option>)}
-          </select></label>
-        <label className="inline" title="Use only the TURN relay (diagnostics)">
-          <input type="checkbox" checked={relay} onChange={(e) => { relayRef.current = e.target.checked; setRelay(e.target.checked); }} /> Force TURN relay</label>
-        <span className="muted small">{state}</span>
+        {stats && <span className={`qdot ${dot}`} title={statsTitle} />}
+        <details className="settings">
+          <summary title="Video settings">⚙</summary>
+          <div className="settings-pop">
+            <label className="inline">Max width
+              <select value={opts.max_width} onChange={(e) => setOpts({ ...opts, max_width: +e.target.value })}>
+                {[480, 720, 1080].map((w) => <option key={w}>{w}</option>)}
+              </select></label>
+            <label className="inline">FPS
+              <select value={opts.max_fps} onChange={(e) => setOpts({ ...opts, max_fps: +e.target.value })}>
+                {[5, 10, 15, 24, 30].map((w) => <option key={w}>{w}</option>)}
+              </select></label>
+            <label className="inline">kbps
+              <select value={opts.max_kbps} onChange={(e) => setOpts({ ...opts, max_kbps: +e.target.value })}>
+                {[300, 800, 1500, 3000, 5000].map((w) => <option key={w}>{w}</option>)}
+              </select></label>
+            <label className="inline" title="Use only the TURN relay (diagnostics)">
+              <input type="checkbox" checked={relay} onChange={(e) => { relayRef.current = e.target.checked; setRelay(e.target.checked); }} /> Force TURN relay</label>
+            <span className="muted small">Applies the next time you start the screen view.</span>
+          </div>
+        </details>
+        {!stats && state !== "idle" && <span className="muted small">{state}</span>}
       </div>
       {!canScreen && <p className="muted">The device owner did not grant screen sharing for this session.</p>}
-      <div className="screen" tabIndex={0} onKeyDown={onKey} title={canInput ? "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys" : "view only"}>
+      <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect) }}
+        title={canInput ? "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys" : "view only"}>
         <video ref={video} muted playsInline autoPlay
-          onPointerDown={onDown} onPointerUp={onUp} onWheel={onWheel} onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}
+          onResize={(e) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) { const a = v.videoWidth / v.videoHeight; setAspect(a); onAspect?.(a); } }}
           className={canInput ? "interactive" : ""} />
       </div>
-      <div className="remote-bar">
-        <button disabled={!canInput} onClick={() => send({ action: "key", key: "back" })}>◀ Back</button>
-        <button disabled={!canInput} onClick={() => send({ action: "key", key: "home" })}>● Home</button>
-        <button disabled={!canInput} onClick={() => send({ action: "key", key: "recents" })}>■ Recents</button>
+      <div className="remote-bar keys">
+        <button disabled={!canInput} title="Back" onClick={() => send({ action: "key", key: "back" })}>◀</button>
+        <button disabled={!canInput} title="Home" onClick={() => send({ action: "key", key: "home" })}>●</button>
+        <button disabled={!canInput} title="Recents" onClick={() => send({ action: "key", key: "recents" })}>■</button>
         <button disabled={!canInput} onClick={() => send({ action: "key", key: "notifications" })}>Notifications</button>
-        <form className="row grow" onSubmit={(e) => { e.preventDefault(); if (text) { send({ action: "text", text }); setText(""); } }}>
-          <input className="grow" disabled={!canInput} placeholder="Type text to insert into the focused field" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
-          <button disabled={!canInput || !text}>Send text</button>
-        </form>
+        <button disabled={!canInput} onClick={() => send({ action: "key", key: "quick_settings" })}>Quick settings</button>
       </div>
-      {stats && (
-        <div className="stats">
-          <span className={`badge ${stats.quality === "good" ? "green" : stats.quality === "fair" ? "amber" : stats.quality === "poor" ? "red" : "grey"}`}>{stats.quality}</span>
-          <span>{stats.width}×{stats.height}</span><span>{stats.fps} fps</span><span>{stats.kbps} kbps</span>
-          <span>RTT {stats.rttMs ?? "–"} ms</span><span>jitter {stats.jitterMs} ms</span><span>lost {stats.packetsLost}</span>
-          <span className="muted">route {stats.route}</span>
-        </div>
-      )}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (text) { send({ action: "text", text }); setText(""); } }}>
+        <input className="grow" disabled={!canInput} placeholder="Type into the selected text box on the phone" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
+        <button disabled={!canInput || !text}>Send</button>
+      </form>
       {note && <div className="error small">{note}</div>}
     </div>
   );

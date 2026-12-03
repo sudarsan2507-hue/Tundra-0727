@@ -14,6 +14,7 @@ export default function SessionPage() {
   const [device, setDevice] = useState<Device | null>(null);
   const [now, setNow] = useState(Date.now());
   const [error, setError] = useState<string | null>(null);
+  const [landscape, setLandscape] = useState(false);
 
   useEffect(() => {
     api.session(id).then((x) => { setS(x); api.device(x.device_id).then(setDevice); }).catch((e) => setError(e.message));
@@ -32,7 +33,7 @@ export default function SessionPage() {
   const fmt = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
 
   return (
-    <>
+    <div className={active ? "session-page" : undefined}>
       <div className="row between">
         <h1>Session · {device ? <Link to={`/devices/${device.id}`}>{device.name}</Link> : "…"}</h1>
         <div className="row">
@@ -48,13 +49,15 @@ export default function SessionPage() {
       {["ended", "rejected", "expired"].includes(s.state) && <div className="card notice">Session {s.state}{s.ended_by ? ` by ${s.ended_by}` : ""}{s.reason ? `: ${s.reason}` : ""}.</div>}
       {active && (
         <>
-          <p className="muted small">Granted by owner: {Object.entries(s.granted).filter(([, v]) => v).map(([k]) => k).join(", ") || "nothing"}</p>
-          <div className="grid-session">
-            <div className="card"><RemoteScreen sessionId={id} canInput={canDrive && !!s.granted.remote_input} canScreen={canDrive && !!s.granted.screen} /></div>
-            {canDrive ? <DevicePanel sessionId={id} granted={s.granted} active={active} /> : <div className="card muted">Read-only: this session belongs to another user.</div>}
+          <div className={`session-grid${landscape ? " landscape" : ""}`}>
+            <div className="card session-left"><RemoteScreen sessionId={id} canInput={canDrive && !!s.granted.remote_input} canScreen={canDrive && !!s.granted.screen} onAspect={(a) => setLandscape(a > 1)} /></div>
+            <div className="session-right">
+              <p className="muted small">Allowed by the owner: {Object.entries(s.granted).filter(([, v]) => v).map(([k]) => k).join(", ") || "nothing"}</p>
+              {canDrive ? <DevicePanel sessionId={id} granted={s.granted} active={active} /> : <div className="card muted">Read-only: this session belongs to another user.</div>}
+            </div>
           </div>
         </>
       )}
-    </>
+    </div>
   );
 }

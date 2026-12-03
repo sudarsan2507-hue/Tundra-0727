@@ -33,7 +33,7 @@ try {
   await page.waitForSelector(".badge:has-text('active')");
   await page.click("button:has-text('Start screen view')");
   await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.videoWidth > 0 && v.currentTime > 0.5; }, null, { timeout: 30000 });
-  await page.waitForSelector(".stats >> text=fps");
+  await page.waitForSelector(".qdot");
   await page.waitForTimeout(2500);
   await page.click("button:has-text('Refresh device info')");
   await page.waitForSelector("pre.json");
