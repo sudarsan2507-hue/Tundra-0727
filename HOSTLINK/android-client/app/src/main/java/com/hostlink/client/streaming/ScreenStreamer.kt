@@ -3,6 +3,10 @@ package com.hostlink.client.streaming
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjection
+import android.os.Looper
+import android.os.Handler
+import android.view.Display
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.WindowManager
@@ -23,7 +27,6 @@ import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpSender
 import org.webrtc.RtpTransceiver
-import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
@@ -55,7 +58,10 @@ class ScreenStreamer(
     private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
     private var pc: PeerConnection? = null
-    private var capturer: ScreenCapturerAndroid? = null
+    private var capturer: RotatingScreenCapturer? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+    private var capW = 0
+    private var capH = 0
     private var source: VideoSource? = null
     private var track: VideoTrack? = null
     private var sender: RtpSender? = null
@@ -65,6 +71,7 @@ class ScreenStreamer(
     private var levels: List<Pair<Int, Int>> = emptyList()
     private var level = 0
     private var goodStreak = 0
+    private var badStreak = 0
     private var stopped = false
 
     fun start(o: Options) = exec.execute {
@@ -78,15 +85,17 @@ class ScreenStreamer(
             val egl = eglBase!!
             helper = SurfaceTextureHelper.create("HLScreenCapture", egl.eglBaseContext)
             source = factory!!.createVideoSource(true)
-            capturer = ScreenCapturerAndroid(projectionData, object : MediaProjection.Callback() {
+            capturer = RotatingScreenCapturer(projectionData, object : MediaProjection.Callback() {
                 override fun onStop() {
                     Log.i(TAG, "MediaProjection stopped by system/user")
                     stop("screen capture stopped on the phone")
                 }
             }).also {
-                it.initialize(helper, context, source!!.capturerObserver)
+                it.initialize(helper!!, context, source!!.capturerObserver)
                 it.startCapture(w, h, o.maxFps)
             }
+            capW = w; capH = h
+            watchRotation()
             track = factory!!.createVideoTrack("screen", source).apply { setEnabled(true) }
             createPeer(o)
             Log.i(TAG, "screen capture started ${w}x$h @${o.maxFps}fps max ${o.maxKbps}kbps")
@@ -134,7 +143,8 @@ class ScreenStreamer(
     private fun applyEncoding(maxKbps: Int, maxFps: Int) {
         val s = sender ?: return
         val params = s.parameters
-        params.degradationPreference = RtpParameters.DegradationPreference.BALANCED
+        // Screen content: keep text sharp, drop frame rate first when the network is slow.
+        params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
         params.encodings.forEach {
             it.maxBitrateBps = maxKbps * 1000
             it.minBitrateBps = 100_000
@@ -220,7 +230,11 @@ class ScreenStreamer(
         // and Android 14+ stops the whole MediaProjection when a second VirtualDisplay is created.
         val src = source ?: return
         val constrained = limitation == "bandwidth" || limitation == "cpu" || (availableKbps in 0.0..250.0)
-        if (constrained && level < levels.size - 1) {
+        // Only lower resolution after ~9 s of continuous trouble (bandwidth estimates start low on every
+        // new connection, which used to shrink the picture right away), and never below the second level.
+        badStreak = if (constrained) badStreak + 1 else 0
+        if (constrained && badStreak >= 3 && level < minOf(1, levels.size - 1)) {
+            badStreak = 0
             level++
             goodStreak = 0
             val (w, h) = levels[level]
@@ -237,9 +251,34 @@ class ScreenStreamer(
         }
     }
 
+    /** Portrait <-> landscape: resize the capture so the picture fills the frame in both orientations. */
+    private fun watchRotation() {
+        val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val l = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                exec.execute {
+                    if (stopped) return@execute
+                    val m = realMetrics()
+                    val landscape = m.widthPixels > m.heightPixels
+                    if (landscape == (capW > capH)) return@execute
+                    val t = capW; capW = capH; capH = t
+                    capturer?.resize(capW, capH)
+                    Log.i(TAG, "rotation: capture now ${capW}x$capH")
+                }
+            }
+        }
+        dm.registerDisplayListener(l, Handler(Looper.getMainLooper()))
+        displayListener = l
+    }
+
     fun stop(reason: String) = exec.execute {
         if (stopped) return@execute
         stopped = true
+        displayListener?.let { (context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(it) }
+        displayListener = null
         statsTask?.cancel(false)
         try { capturer?.stopCapture() } catch (_: Exception) {}
         capturer?.dispose(); capturer = null
