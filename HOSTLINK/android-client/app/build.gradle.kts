@@ -9,11 +9,22 @@ android {
 
     defaultConfig {
         applicationId = "com.hostlink.client"
-        // Android 7.0+: needed for AccessibilityService.dispatchGesture (remote input).
-        minSdk = 24
+        // Android 6.0+ (Keystore AES-GCM). Remote tap/swipe gestures need 7.0+ and are disabled below that.
+        minSdk = 23
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        // Fixed debug key so every CI build can be installed over the previous one.
+        // This is the standard public Android debug key setup; it is NOT a secret.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -28,6 +39,11 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { buildConfig = true }
+    lint {
+        // CI runs lintDebug: fail on calls to APIs newer than minSdk.
+        checkOnly += "NewApi"
+        abortOnError = true
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 
@@ -38,7 +54,9 @@ dependencies {
     // Prebuilt libwebrtc for Android (Maven Central), includes ScreenCapturerAndroid.
     implementation("io.getstream:stream-webrtc-android:1.3.10")
     // QR scanning for device pairing.
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // zxing core 3.3.0 is the last one that runs below Android 7.0 (see zxing-android-embedded README).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
+    implementation("com.google.zxing:core:3.3.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

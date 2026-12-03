@@ -66,7 +66,7 @@ Full guide: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). Short version:
 1. Install **Android Studio** (Ladybug or newer, includes JDK 17 and Android SDK 35). Open `HOSTLINK/android-client`.
    Command line alternative: `cd android-client && ./gradlew assembleDebug` (needs `ANDROID_HOME`/`local.properties` with the SDK path).
 2. Enable *Developer options → USB debugging* on the phone, connect it, and run the `app` configuration
-   (or `adb install app/build/outputs/apk/debug/app-debug.apk`). Android 7.0+ is supported.
+   (or `adb install app/build/outputs/apk/debug/app-debug.apk`). Android 6.0+ is supported (remote tap/swipe needs 7.0+).
 3. On the phone: open **HOSTLINK Client**, allow notifications, tap **Allow background reconnection**.
 4. Dashboard → **Pair device** → **Generate pairing QR**. Phone → **Scan pairing QR** → confirm the server → *Paired*.
 5. For remote control: Settings → Accessibility → **HOSTLINK remote control** → On

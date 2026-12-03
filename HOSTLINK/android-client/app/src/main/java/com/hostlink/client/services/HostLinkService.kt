@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -127,7 +129,10 @@ class HostLinkService : Service(), HlpClient.Listener {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { client?.networkAvailable() }
         }
-        runCatching { cm.registerDefaultNetworkCallback(cb) }.onSuccess { networkCallback = cb }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) cm.registerDefaultNetworkCallback(cb)
+            else cm.registerNetworkCallback(NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), cb)
+        }.onSuccess { networkCallback = cb }
     }
 
     override fun onState(state: HlpClient.State, detail: String) {

@@ -26,7 +26,7 @@ server, which is the authenticated relay/signalling point. The host does not nee
 | Backend / relay / signalling | `backend/app` | Python 3.12+, FastAPI, SQLAlchemy 2 (async), PostgreSQL (SQLite for dev/tests), Redis (optional, rate limits) |
 | Protocol | `backend/app/protocol/hlp.py` | HLP v1 (see PROTOCOL.md) |
 | Dashboard (HOST) | `dashboard/` | React 18 + TypeScript + Vite, browser WebRTC |
-| Android CLIENT | `android-client/` | Kotlin, minSdk 24, targetSdk 35, OkHttp WSS, libwebrtc (`io.getstream:stream-webrtc-android`), WorkManager, ZXing |
+| Android CLIENT | `android-client/` | Kotlin, minSdk 23, targetSdk 35, OkHttp WSS, libwebrtc (`io.getstream:stream-webrtc-android`), WorkManager, ZXing |
 | Infrastructure | `infrastructure/` | Docker Compose, Caddy (TLS + reverse proxy), coturn, systemd |
 
 ### Backend modules

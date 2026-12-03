@@ -40,4 +40,4 @@
 | Listing all installed apps | `QUERY_ALL_PACKAGES` is restricted | Lists apps with a launcher entry |
 | Restart after the user force-stops the app | Android blocks all components until the user opens the app again | Owner must open the app once |
 | Background service restart on Android 12+ | FGS start from background is restricted | Allowed when battery optimisation is disabled; else a "tap to reconnect" notification |
-| Very old Android (< 7.0) | `dispatchGesture` needs API 24 | `minSdk = 24` |
+| Android 6.0 (API 23) | `dispatchGesture` needs API 24 | App installs; tap/swipe/scroll are refused with a clear error, Back/Home/text still work (`minSdk = 23`) |

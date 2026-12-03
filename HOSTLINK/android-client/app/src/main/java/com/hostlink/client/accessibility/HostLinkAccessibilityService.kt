@@ -77,6 +77,8 @@ class HostLinkAccessibilityService : AccessibilityService() {
     private fun line(x1: Float, y1: Float, x2: Float, y2: Float) = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
 
     private fun gesture(path: Path, durationMs: Long): String? {
+        // Gestures (tap, swipe, scroll) need Android 7.0+; Back/Home/text still work on Android 6.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return "tap/swipe needs Android 7.0+"
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, durationMs)).build()
         return if (dispatchGesture(g, null, null)) null else "gesture rejected by Android"
     }

@@ -27,7 +27,7 @@ jobs:
       - name: Build debug APK and run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug testDebugUnitTest
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../../hostlink-client.apk
       - uses: actions/upload-artifact@v4
         with:
