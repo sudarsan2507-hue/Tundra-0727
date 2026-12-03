@@ -1,0 +1,22 @@
+# One-click deploy on Render.com: Dashboard → New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: hostlink
+    runtime: docker
+    plan: free
+    dockerContext: ./HOSTLINK
+    dockerfilePath: ./HOSTLINK/infrastructure/docker/render.Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: HOSTLINK_ENV
+        value: production
+      - key: HOSTLINK_TRUST_PROXY_HEADERS
+        value: "true"
+      - key: HOSTLINK_JWT_SECRET
+        generateValue: true
+      - key: HOSTLINK_DATA_KEY
+        generateValue: true
+      - key: HOSTLINK_BOOTSTRAP_ADMIN_USER
+        value: admin
+      - key: HOSTLINK_BOOTSTRAP_ADMIN_PASSWORD
+        sync: false   # Render asks you to type it when you create the service

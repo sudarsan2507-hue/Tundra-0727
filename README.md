@@ -180,6 +180,20 @@ These are real screenshots from the automated browser test (a simulated phone st
 | [`HOSTLINK/docs`](HOSTLINK/docs) | Architecture, protocol, API, security, permissions, deployment | |
 | [`HOSTLINK/tests`](HOSTLINK/tests) | Full-stack browser test with real WebRTC | Playwright, aiortc |
 
+## Use it with only a phone (free)
+
+1. **Website:** open [render.com](https://render.com) on your phone, sign in with GitHub, tap **New → Blueprint**
+   and pick this repository. Type an admin password when asked, then wait for the build (about 5–10 min).
+   You get a link like `https://hostlink-xxxx.onrender.com` — that is your dashboard (user `admin`).
+2. **App:** download `hostlink-client.apk` from the repository's
+   [**latest-apk** release](../../releases/tag/latest-apk) on the phone you want to control, and install it.
+3. **Pair:** dashboard → **Pair device** → **Generate QR**; scan it with the app.
+4. **Control:** open the dashboard link in Chrome on your other phone → device → **Start remote session**.
+
+Free plan limits: the server sleeps after 15 min idle (first visit takes ~1 min), and its data is wiped on
+restart, so you may need to pair again. There is no TURN relay, so if both phones are on strict mobile
+networks the live screen may not connect — use Wi-Fi on one side or add a TURN server.
+
 ## Quick start
 
 ```bash

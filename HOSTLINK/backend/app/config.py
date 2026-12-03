@@ -1,10 +1,11 @@
 """Runtime configuration, loaded from environment variables (prefix HOSTLINK_)."""
 from __future__ import annotations
 
+import os
 import secrets
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -60,8 +61,19 @@ class Settings(BaseSettings):
     bootstrap_admin_user: str | None = None
     bootstrap_admin_password: str | None = None
 
+    # If set, the backend also serves the built dashboard from this folder (single-service hosting).
+    dashboard_dir: str | None = None
+
     log_level: str = "INFO"
     log_json: bool = False
+
+    @model_validator(mode="after")
+    def _render_defaults(self) -> "Settings":
+        # On Render.com, use the service's own https URL unless HOSTLINK_PUBLIC_URL is set.
+        render_url = os.environ.get("RENDER_EXTERNAL_URL")
+        if render_url and "HOSTLINK_PUBLIC_URL" not in os.environ:
+            self.public_url = render_url.rstrip("/")
+        return self
 
     @property
     def is_production(self) -> bool:

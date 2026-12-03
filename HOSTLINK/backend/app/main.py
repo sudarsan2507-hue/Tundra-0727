@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
 
 from .api import auth, devices, health, sessions, ws_dashboard, ws_device
@@ -85,7 +86,27 @@ def create_app() -> FastAPI:
     app.include_router(sessions.router)
     app.include_router(ws_device.router)
     app.include_router(ws_dashboard.router)
+    if s.dashboard_dir:
+        mount_dashboard(app, Path(s.dashboard_dir))
     return app
+
+
+def mount_dashboard(app: FastAPI, root: Path) -> None:
+    """Serve the built React dashboard; unknown paths fall back to index.html (client-side routes)."""
+    root = root.resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        log.warning("dashboard_dir %s has no index.html; dashboard not served", root)
+        return
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def dashboard(path: str):
+        if path.startswith(("api/", "ws/")):
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        f = (root / path).resolve()
+        if path and f.is_file() and f.is_relative_to(root):
+            return FileResponse(f)
+        return FileResponse(index)
 
 
 app = create_app()

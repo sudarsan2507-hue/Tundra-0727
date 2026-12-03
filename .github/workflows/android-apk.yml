@@ -1,0 +1,42 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ["HOSTLINK/android-client/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: HOSTLINK/android-client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK and run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug testDebugUnitTest
+          cp app/build/outputs/apk/debug/app-debug.apk ../../hostlink-client.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hostlink-client-apk
+          path: hostlink-client.apk
+      - name: Publish as "latest-apk" release (easy download from a phone)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          gh release delete latest-apk --yes --cleanup-tag || true
+          gh release create latest-apk hostlink-client.apk --title "HOSTLINK Client APK (latest build)" \
+            --notes "Debug build of commit ${{ github.sha }}. Install on the phone you want to control."
