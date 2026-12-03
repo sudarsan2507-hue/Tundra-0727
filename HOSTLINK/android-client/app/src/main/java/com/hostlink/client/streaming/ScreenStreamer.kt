@@ -216,20 +216,22 @@ class ScreenStreamer(
 
     private fun stepResolution(limitation: String, availableKbps: Double) {
         val o = opts ?: return
-        val cap = capturer ?: return
+        // Scale inside WebRTC. Never call capturer.changeCaptureFormat(): it re-creates the VirtualDisplay,
+        // and Android 14+ stops the whole MediaProjection when a second VirtualDisplay is created.
+        val src = source ?: return
         val constrained = limitation == "bandwidth" || limitation == "cpu" || (availableKbps in 0.0..250.0)
         if (constrained && level < levels.size - 1) {
             level++
             goodStreak = 0
             val (w, h) = levels[level]
-            cap.changeCaptureFormat(w, h, o.maxFps)
+            src.adaptOutputFormat(w, h, o.maxFps)
             Log.i(TAG, "adapt down to ${w}x$h ($limitation, ${availableKbps.toInt()}kbps)")
         } else if (!constrained && level > 0) {
             if (++goodStreak >= 5) {
                 level--
                 goodStreak = 0
                 val (w, h) = levels[level]
-                cap.changeCaptureFormat(w, h, o.maxFps)
+                src.adaptOutputFormat(w, h, o.maxFps)
                 Log.i(TAG, "adapt up to ${w}x$h")
             }
         }
