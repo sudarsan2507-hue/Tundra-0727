@@ -7,6 +7,7 @@ interface Props { sessionId: string; canInput: boolean; canScreen: boolean; onAs
 
 export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect }: Props) {
   const video = useRef<HTMLVideoElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const viewer = useRef<ScreenViewer | null>(null);
   const down = useRef<Pt | null>(null);
   const iceServers = useRef<RTCIceServer[]>([]);
@@ -144,19 +145,24 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
         {!stats && state !== "idle" && <span className="muted small">{state}</span>}
       </div>
       {!canScreen && <p className="muted">The device owner did not grant screen sharing for this session.</p>}
-      <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect) }}
-        title={canInput ? "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys" : "view only"}>
-        <video ref={video} muted playsInline autoPlay
-          onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}
-          onResize={(e) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) { const a = v.videoWidth / v.videoHeight; setAspect(a); onAspect?.(a); } }}
-          className={canInput ? "interactive" : ""} />
-      </div>
-      <div className="remote-bar keys">
-        <button disabled={!canInput} title="Back" onClick={() => send({ action: "key", key: "back" })}>◀</button>
-        <button disabled={!canInput} title="Home" onClick={() => send({ action: "key", key: "home" })}>●</button>
-        <button disabled={!canInput} title="Recents" onClick={() => send({ action: "key", key: "recents" })}>■</button>
-        <button disabled={!canInput} onClick={() => send({ action: "key", key: "notifications" })}>Notifications</button>
-        <button disabled={!canInput} onClick={() => send({ action: "key", key: "quick_settings" })}>Quick settings</button>
+      <div className="stage" ref={stage}>
+        <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect) }}
+          title={canInput ? "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys" : "view only"}>
+          <video ref={video} muted playsInline autoPlay
+            onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}
+            onResize={(e) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) { const a = v.videoWidth / v.videoHeight; setAspect(a); onAspect?.(a); } }}
+            className={canInput ? "interactive" : ""} />
+        </div>
+        <div className="side-keys">
+          <button disabled={!canInput} title="Back" onClick={() => send({ action: "key", key: "back" })}>◀</button>
+          <button disabled={!canInput} title="Home" onClick={() => send({ action: "key", key: "home" })}>●</button>
+          <button disabled={!canInput} title="Recent apps" onClick={() => send({ action: "key", key: "recents" })}>■</button>
+          <button disabled={!canInput} title="Notifications" onClick={() => send({ action: "key", key: "notifications" })}>🔔</button>
+          <button disabled={!canInput} title="Quick settings (brightness, Wi-Fi…)" onClick={() => send({ action: "key", key: "quick_settings" })}>☀</button>
+          <button title="Full screen (Esc to exit)" onClick={() => {
+            if (document.fullscreenElement) document.exitFullscreen(); else stage.current?.requestFullscreen().catch(() => undefined);
+          }}>⛶</button>
+        </div>
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (text) { send({ action: "text", text }); setText(""); } }}>
         <input className="grow" disabled={!canInput} placeholder="Type into the selected text box on the phone" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />

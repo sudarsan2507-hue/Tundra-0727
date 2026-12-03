@@ -5,6 +5,10 @@ import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
+import android.view.accessibility.AccessibilityWindowInfo
+import android.os.Looper
+import android.os.Handler
+import android.graphics.Rect
 import android.graphics.Point
 import android.os.Build
 import android.os.Bundle
@@ -88,14 +92,42 @@ class HostLinkAccessibilityService : AccessibilityService() {
             "back" -> GLOBAL_ACTION_BACK
             "home" -> GLOBAL_ACTION_HOME
             "recents" -> GLOBAL_ACTION_RECENTS
-            "notifications" -> GLOBAL_ACTION_NOTIFICATIONS
-            "quick_settings" -> GLOBAL_ACTION_QUICK_SETTINGS
+            "notifications" -> return openShade(quick = false)
+            "quick_settings" -> return openShade(quick = true)
             "enter" -> return imeEnter()
             "backspace" -> return backspace()
             else -> return "unsupported key $k"
         }
         return if (performGlobalAction(action)) null else "global action not available"
     }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * Opens the notification shade / quick settings. Some phones (e.g. OxygenOS / ColorOS) ignore the
+     * global action, so if the shade is not open shortly after, pull it down with a swipe from the top edge.
+     */
+    private fun openShade(quick: Boolean): String? {
+        val ok = performGlobalAction(if (quick) GLOBAL_ACTION_QUICK_SETTINGS else GLOBAL_ACTION_NOTIFICATIONS)
+        main.postDelayed({
+            if (shadeOpen()) return@postDelayed
+            Log.i(TAG, "shade did not open via global action (ok=$ok); swiping from the top edge")
+            val size = displaySize()
+            val x = size.x / 2f
+            gesture(line(x, 2f, x, size.y * 0.55f), 250)
+            if (quick) main.postDelayed({ gesture(line(x, size.y * 0.25f, x, size.y * 0.85f), 250) }, 600)
+        }, if (ok) 500L else 0L)
+        return null
+    }
+
+    /** True if a large System UI window (the pulled-down shade) is showing. */
+    private fun shadeOpen(): Boolean = try {
+        val half = displaySize().y / 2
+        windows.any { w ->
+            val r = Rect().also { w.getBoundsInScreen(it) }
+            w.type == AccessibilityWindowInfo.TYPE_SYSTEM && r.height() > half && w.root?.packageName == "com.android.systemui"
+        }
+    } catch (e: Exception) { false }
 
     private fun focusedInput(): AccessibilityNodeInfo? =
         rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
