@@ -245,11 +245,18 @@ class HostLinkService : Service(), HlpClient.Listener {
             .addAction(Notification.Action.Builder(null, "Decline", decline).build())
             .setCategory(Notification.CATEGORY_CALL)
             .setPriority(Notification.PRIORITY_MAX)
-            .setTimeoutAfter(req.timeoutSec * 1000L)
             .setAutoCancel(true)
+            .apply { if (Build.VERSION.SDK_INT >= 26) setTimeoutAfter(req.timeoutSec * 1000L) }
             .build()
         getSystemService(NotificationManager::class.java)!!.notify(Notifications.ID_SESSION_REQUEST, n)
-        main.postDelayed({ if (pendingRequest === req) { pendingRequest = null; listeners.forEach { it() } } }, req.timeoutSec * 1000L)
+        main.postDelayed({
+            if (pendingRequest === req) {
+                pendingRequest = null
+                // Below Android 8.0 notifications cannot time out by themselves.
+                getSystemService(NotificationManager::class.java)!!.cancel(Notifications.ID_SESSION_REQUEST)
+                listeners.forEach { it() }
+            }
+        }, req.timeoutSec * 1000L)
         listeners.forEach { it() }
     }
 
