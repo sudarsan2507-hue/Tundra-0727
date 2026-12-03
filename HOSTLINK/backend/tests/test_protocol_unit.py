@@ -104,3 +104,15 @@ def test_data_key_accepts_non_fernet_text(monkeypatch):
         token = dc.encrypt_secret(b"secret-bytes")
         assert dc.decrypt_secret(token) == b"secret-bytes"
     dc.reset_cache()
+
+
+def test_turn_static_credentials(monkeypatch):
+    from app.config import get_settings
+    from app.services.turn import ice_servers
+    st = get_settings()
+    monkeypatch.setattr(st, "turn_urls", "turn:relay.example.com:443?transport=tcp")
+    monkeypatch.setattr(st, "turn_secret", None)
+    monkeypatch.setattr(st, "turn_username", "user1")
+    monkeypatch.setattr(st, "turn_password", "pass1")
+    turn = [s for s in ice_servers("x") if "username" in s]
+    assert turn == [{"urls": ["turn:relay.example.com:443?transport=tcp"], "username": "user1", "credential": "pass1"}]

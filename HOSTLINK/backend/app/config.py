@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     # TURN (coturn with use-auth-secret)
     turn_urls: str = ""  # comma separated, e.g. "turn:turn.example.com:3478,turns:turn.example.com:5349"
     turn_secret: str | None = None
+    # Or fixed credentials from a hosted TURN service (used when turn_secret is not set).
+    turn_username: str | None = None
+    turn_password: str | None = None
     turn_ttl_seconds: int = 3600
     stun_urls: str = "stun:stun.l.google.com:19302"
 

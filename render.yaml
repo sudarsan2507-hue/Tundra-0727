@@ -20,3 +20,11 @@ services:
         value: admin
       - key: HOSTLINK_BOOTSTRAP_ADMIN_PASSWORD
         sync: false   # Render asks you to type it when you create the service
+      # Optional TURN relay (needed when a phone is on mobile data). Fill these in on Render from
+      # a hosted TURN service, e.g. "turn:a.relay.example.com:443?transport=tcp,turns:...".
+      - key: HOSTLINK_TURN_URLS
+        sync: false
+      - key: HOSTLINK_TURN_USERNAME
+        sync: false
+      - key: HOSTLINK_TURN_PASSWORD
+        sync: false
