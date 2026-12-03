@@ -12,6 +12,7 @@ object Notifications {
     const val ID_SCREEN_CONSENT = 4
     const val ID_FILE_BASE = 1000
     const val ID_RECONNECT = 5
+    const val ID_UPDATE = 6
 
     fun builder(context: Context, channel: String): Notification.Builder {
         val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, channel)

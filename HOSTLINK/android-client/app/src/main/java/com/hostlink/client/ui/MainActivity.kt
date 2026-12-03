@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -19,6 +20,7 @@ import android.widget.Toast
 import com.google.zxing.integration.android.IntentIntegrator
 import com.hostlink.client.BuildConfig
 import com.hostlink.client.accessibility.HostLinkAccessibilityService
+import com.hostlink.client.app.AppUpdater
 import com.hostlink.client.app.HostLinkApp
 import com.hostlink.client.app.Prefs
 import com.hostlink.client.networking.HlpClient
@@ -51,6 +53,67 @@ class MainActivity : Activity() {
         app.accessLog.addListener(refresh)
         if (app.prefs.isPaired && app.prefs.connectEnabled && HostLinkService.current == null) HostLinkService.start(this)
         render()
+        if (intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true) { intent.removeExtra(EXTRA_CHECK_UPDATE); checkForUpdate(manual = true) }
+        else if (System.currentTimeMillis() - lastUpdateCheck > 30 * 60_000L) checkForUpdate(manual = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    // ------------------------------------------------------------------ in-app update
+
+    private var updateDialogOpen = false
+
+    private fun checkForUpdate(manual: Boolean) {
+        if (updateDialogOpen) return
+        lastUpdateCheck = System.currentTimeMillis()
+        thread(name = "update-check") {
+            val info = AppUpdater.checkNewer()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when {
+                    info != null -> askToUpdate(info)
+                    manual -> Toast.makeText(this, "You have the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun askToUpdate(info: AppUpdater.Info) {
+        updateDialogOpen = true
+        AlertDialog.Builder(this)
+            .setTitle("Update available")
+            .setMessage("HOSTLINK Client v${info.name} is ready (you have v${BuildConfig.VERSION_NAME}). Update now?")
+            .setPositiveButton("Update") { _, _ -> downloadAndInstall(info) }
+            .setNegativeButton("Later", null)
+            .setOnDismissListener { updateDialogOpen = false }
+            .show()
+    }
+
+    private fun downloadAndInstall(info: AppUpdater.Info) {
+        val label = TextView(this).apply { setPadding(Ui.dp(context, 24), Ui.dp(context, 16), Ui.dp(context, 24), 0); text = "Starting download…" }
+        val dlg = AlertDialog.Builder(this).setTitle("Downloading update").setView(label).setCancelable(false).show()
+        thread(name = "update-download") {
+            try {
+                val apk = AppUpdater.download(this, info) { pct ->
+                    runOnUiThread { label.text = if (pct >= 0) "Downloading… $pct%" else "Downloading…" }
+                }
+                runOnUiThread {
+                    dlg.dismiss()
+                    if (!AppUpdater.install(this, apk)) {
+                        Toast.makeText(this, "Allow HOSTLINK to install apps, then come back and tap Update again", Toast.LENGTH_LONG).show()
+                        lastUpdateCheck = 0
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    dlg.dismiss()
+                    Toast.makeText(this, "Update failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     override fun onPause() {
@@ -63,6 +126,7 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(Ui.title(this, "HOSTLINK Client", 24f))
         root.addView(Ui.text(this, "Remote assistance for your own device · v${BuildConfig.VERSION_NAME}", Ui.MUTED, 12f))
+        root.addView(Ui.button(this, "Check for updates", Ui.MUTED) { checkForUpdate(manual = true) })
         renderSession()
         renderConnection()
         renderPermissions()
@@ -232,5 +296,9 @@ class MainActivity : Activity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
-    companion object { private const val REQ_NOTIF = 10 }
+    companion object {
+        private const val REQ_NOTIF = 10
+        const val EXTRA_CHECK_UPDATE = "check_update"
+        private var lastUpdateCheck = 0L
+    }
 }

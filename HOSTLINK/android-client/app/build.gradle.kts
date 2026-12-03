@@ -12,8 +12,10 @@ android {
         // Android 6.0+ (Keystore AES-GCM). Remote tap/swipe gestures need 7.0+ and are disabled below that.
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // CI passes -PhlVersionCode (grows with every build) so the in-app updater can spot newer builds.
+        val hlCode = (project.findProperty("hlVersionCode") as String?)?.toInt() ?: 1
+        versionCode = hlCode
+        versionName = "1.0.$hlCode"
     }
 
     signingConfigs {

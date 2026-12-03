@@ -27,8 +27,14 @@ jobs:
       - name: Build debug APK and run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
+          CODE=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew --no-daemon -PhlVersionCode=$CODE assembleDebug testDebugUnitTest lintDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../../hostlink-client.apk
+          # version.json is what the app's built-in updater reads.
+          SHA=$(sha256sum ../../hostlink-client.apk | cut -d' ' -f1)
+          printf '{"version_code": %d, "version_name": "1.0.%d", "apk_url": "https://github.com/%s/releases/download/latest-apk/hostlink-client.apk", "sha256": "%s"}\n' \
+            "$CODE" "$CODE" "$GITHUB_REPOSITORY" "$SHA" > ../../version.json
+          cat ../../version.json
       - uses: actions/upload-artifact@v4
         with:
           name: hostlink-client-apk
@@ -39,5 +45,5 @@ jobs:
         working-directory: .
         run: |
           gh release delete latest-apk --yes --cleanup-tag || true
-          gh release create latest-apk hostlink-client.apk --title "HOSTLINK Client APK (latest build)" \
+          gh release create latest-apk hostlink-client.apk version.json --title "HOSTLINK Client APK (latest build)" \
             --notes "Debug build of commit ${{ github.sha }}. Install on the phone you want to control."

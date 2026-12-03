@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.Looper
 import com.hostlink.client.BuildConfig
 import com.hostlink.client.accessibility.HostLinkAccessibilityService
+import com.hostlink.client.app.AppUpdater
 import com.hostlink.client.app.HostLinkApp
 import com.hostlink.client.app.Log
 import com.hostlink.client.app.Notifications
@@ -77,6 +78,26 @@ class HostLinkService : Service(), HlpClient.Listener {
         }
         goForeground(withProjection = false)
         registerNetworkCallback()
+        main.postDelayed(updateCheck, 60_000L)
+    }
+
+    /** Every 6 hours: if a newer app build is published, show an "Update available" notification. */
+    private val updateCheck: Runnable = object : Runnable {
+        override fun run() {
+            Thread({
+                val info = AppUpdater.checkNewer() ?: return@Thread
+                val open = PendingIntent.getActivity(this@HostLinkService, 6,
+                    Intent(this@HostLinkService, MainActivity::class.java).putExtra(MainActivity.EXTRA_CHECK_UPDATE, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                getSystemService(NotificationManager::class.java)!!.notify(Notifications.ID_UPDATE,
+                    Notifications.builder(this@HostLinkService, HostLinkApp.CH_CONNECTION)
+                        .setContentTitle("HOSTLINK update available (v${info.name})")
+                        .setContentText("Tap to update the app")
+                        .setContentIntent(open).setAutoCancel(true).build())
+            }, "update-check").start()
+            main.postDelayed(this, 6 * 60 * 60_000L)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -90,6 +111,7 @@ class HostLinkService : Service(), HlpClient.Listener {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(updateCheck)
         endSession("HOSTLINK service stopped", notifyHost = true)
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java)!!.unregisterNetworkCallback(it) } }
         client?.shutdown()
