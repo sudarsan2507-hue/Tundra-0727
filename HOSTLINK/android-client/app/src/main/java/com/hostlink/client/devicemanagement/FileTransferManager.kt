@@ -44,8 +44,9 @@ class FileTransferManager(
         @Volatile var call: Call? = null
     }
 
-    private val jobs = ConcurrentHashMap<String, Job>()
-    private val received = ConcurrentHashMap<String, File>()
+    // Typed as MutableMap: ConcurrentHashMap.keySet() returns KeySetView only on Android 7.0+.
+    private val jobs: MutableMap<String, Job> = ConcurrentHashMap()
+    private val received: MutableMap<String, File> = ConcurrentHashMap()
     private val exec = Executors.newFixedThreadPool(2)
     private val http = OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS).build()
