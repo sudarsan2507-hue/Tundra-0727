@@ -109,3 +109,12 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .stage .screen { height: 70vh; }
   .session-right { overflow: visible; }
 }
+/* phone browsers (phone-to-phone control): picture keeps its shape, header stays small */
+@media (max-width: 700px) {
+  .content:has(.session-page) { padding: .5rem; }
+  .stage .screen { height: auto; width: min(calc(100% - 3.2rem), calc(78dvh * var(--ar, .5))); max-width: none; }
+  .session-grid.landscape .stage .screen { width: 100%; max-height: none; }
+  .side-keys button { width: 2.5rem; height: 2.5rem; }
+  .nav { padding: .4rem .6rem; gap: .2rem .6rem; }
+  .nav a { padding: .25rem .4rem; }
+}

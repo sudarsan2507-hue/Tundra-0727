@@ -2,7 +2,8 @@
 // Run via ./run-browser-e2e.sh (which starts everything).
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url); // honours NODE_PATH (global playwright install)
-const { chromium } = require("playwright");
+const { chromium, devices } = require("playwright");
+const MOBILE = !!process.env.MOBILE; // run as a phone browser (touch, small screen)
 import fs from "node:fs";
 
 const BASE = process.env.DASH_URL ?? "http://127.0.0.1:5173";
@@ -11,7 +12,8 @@ const OUT = process.env.OUT_DIR ?? ".";
 const step = (s) => console.log(`[e2e] ${s}`);
 
 const browser = await chromium.launch({ args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] });
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
+const page = MOBILE ? await (await browser.newContext({ ...devices["Pixel 7"] })).newPage()
+  : await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
 page.on("websocket", (ws) => { ws.on("framesent", (f) => { if (String(f.payload).includes('"input"')) console.log("[ws>]", f.payload); }); ws.on("framereceived", (f) => { if (String(f.payload).includes('"error"')) console.log("[ws<]", f.payload); }); });
 page.on("console", (m) => { if (m.type() === "error") console.log("[browser]", m.text()); });
 try {
@@ -47,6 +49,10 @@ try {
   await page.screenshot({ path: `${OUT}/03-remote-session.png` });
 
   const box = await page.locator("video").boundingBox();
+  if (MOBILE) {
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+  } else {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.8);
   await page.mouse.down();
@@ -62,6 +68,7 @@ try {
   const pageFits = await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1);
   if (!pageFits) throw new Error("session page does not fit the window");
   step("wheel over phone did not scroll the page; session page fits the window");
+  }
   await page.fill("input[placeholder^='Type into']", "hello hostlink");
   await page.click("button:text-is('Send')");
   await page.click("button[title='Back']");
@@ -74,7 +81,7 @@ try {
   const inputs = fs.readFileSync(INPUT_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const kinds = inputs.map((i) => i.action);
   step(`device received inputs: ${JSON.stringify(inputs.map(({ ts, ...r }) => r))}`);
-  for (const k of ["tap", "swipe", "text", "key", "scroll"]) if (!kinds.includes(k)) throw new Error(`missing ${k} input`);
+  for (const k of MOBILE ? ["tap", "text", "key"] : ["tap", "swipe", "text", "key", "scroll"]) if (!kinds.includes(k)) throw new Error(`missing ${k} input`);
   const tap = inputs.find((i) => i.action === "tap");
   if (Math.abs(tap.x - 0.5) > 0.02 || Math.abs(tap.y - 0.5) > 0.02) throw new Error(`tap mapped wrongly: ${tap.x},${tap.y}`);
 

@@ -128,6 +128,7 @@ class MainActivity : Activity() {
         root.addView(Ui.text(this, "Remote assistance for your own device · v${BuildConfig.VERSION_NAME}", Ui.MUTED, 12f))
         root.addView(Ui.button(this, "Check for updates", Ui.MUTED) { checkForUpdate(manual = true) })
         renderSession()
+        renderControl()
         renderConnection()
         renderPermissions()
         renderHistory()
@@ -152,6 +153,15 @@ class MainActivity : Activity() {
             c.addView(Ui.button(this, "END SESSION NOW", Ui.DANGER) { svc.endSession("ended by device owner", notifyHost = true) })
             root.addView(c)
         }
+    }
+
+    // ------------------------------------------------------------------ app to app control
+    private fun renderControl() {
+        val c = Ui.card(this)
+        c.addView(Ui.title(this, "Control another phone"))
+        c.addView(Ui.text(this, "See and control another phone that has HOSTLINK. Its owner must accept first.", Ui.MUTED, 12f))
+        c.addView(Ui.button(this, "Open controller") { startActivity(Intent(this, ControllerActivity::class.java)) })
+        root.addView(c)
     }
 
     // ------------------------------------------------------------------ connection & pairing

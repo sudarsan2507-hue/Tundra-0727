@@ -146,7 +146,7 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
       </div>
       {!canScreen && <p className="muted">The device owner did not grant screen sharing for this session.</p>}
       <div className="stage" ref={stage}>
-        <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect) }}
+        <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect), ["--ar" as string]: aspect } as React.CSSProperties}
           title={canInput ? "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys" : "view only"}>
           <video ref={video} muted playsInline autoPlay
             onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}
