@@ -34,7 +34,7 @@ export default function PairPage() {
         <ol className="steps">
           <li>Install the HOSTLINK Client app on the Android phone you own.</li>
           <li>Generate a one-time pairing code below (valid for 10 minutes, single use).</li>
-          <li>In the app tap <b>Scan pairing QR</b> and point the camera at the code.</li>
+          <li>In the app tap <b>Scan QR code</b> and point the camera at the code.</li>
         </ol>
         <div className="row">
           <input placeholder="Label (optional), e.g. Old Pixel" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={128} />

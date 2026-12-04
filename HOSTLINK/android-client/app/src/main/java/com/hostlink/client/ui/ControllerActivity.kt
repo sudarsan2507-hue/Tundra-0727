@@ -71,7 +71,7 @@ class ControllerActivity : Activity() {
         }
         web.webChromeClient = chrome
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else if (server != null) web.loadUrl(server) else askServer()
+        else if (server != null) web.loadUrl(server + path()) else askServer()
     }
 
     private fun askServer() {
@@ -82,10 +82,13 @@ class ControllerActivity : Activity() {
                 if (u.isEmpty()) { finish(); return@setPositiveButton }
                 if (!u.startsWith("http")) u = "https://$u"
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_URL, u).apply()
-                web.loadUrl(u)
+                web.loadUrl(u + path())
             }
             .setNegativeButton("Cancel") { _, _ -> finish() }.show()
     }
+
+    /** Which dashboard page to open first, e.g. "/pair" to show a pairing QR. */
+    private fun path(): String = intent.getStringExtra(EXTRA_PATH)?.takeIf { it.startsWith("/") } ?: ""
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); web.saveState(outState) }
 
@@ -103,6 +106,7 @@ class ControllerActivity : Activity() {
     companion object {
         private const val PREFS = "controller"
         private const val KEY_URL = "url"
+        const val EXTRA_PATH = "path"
 
         /** The server this phone is paired with, else the address typed last time. */
         fun serverUrl(ctx: Context): String? =
