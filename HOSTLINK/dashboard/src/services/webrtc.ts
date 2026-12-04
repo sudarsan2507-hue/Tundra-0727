@@ -17,7 +17,14 @@ export class ScreenViewer {
     onState: (s: RTCPeerConnectionState) => void, forceRelay = false) {
     // forceRelay: only use TURN candidates (diagnostics: proves the relay path works).
     this.pc = new RTCPeerConnection({ iceServers, iceTransportPolicy: forceRelay ? "relay" : "all" });
-    this.pc.ontrack = (e) => onTrack(e.streams[0] ?? new MediaStream([e.track]));
+    this.pc.ontrack = (e) => {
+      // Remote control needs the picture now, not smooth: ask Chrome to keep almost no
+      // jitter buffer (newer name first, older Chrome/WebView name second).
+      const r = e.receiver as RTCRtpReceiver & { jitterBufferTarget?: number; playoutDelayHint?: number };
+      try { r.jitterBufferTarget = 0; } catch { /* not supported */ }
+      try { r.playoutDelayHint = 0; } catch { /* not supported */ }
+      onTrack(e.streams[0] ?? new MediaStream([e.track]));
+    };
     this.pc.onicecandidate = (e) => {
       if (e.candidate) live.send({ type: "signal", session_id: sessionId, data: { kind: "ice", candidate: e.candidate.toJSON() } });
     };

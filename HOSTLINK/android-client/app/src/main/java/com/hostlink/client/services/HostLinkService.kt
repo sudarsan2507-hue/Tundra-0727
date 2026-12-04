@@ -271,6 +271,11 @@ class HostLinkService : Service(), HlpClient.Listener {
             .apply { if (Build.VERSION.SDK_INT >= 26) setTimeoutAfter(req.timeoutSec * 1000L) }
             .build()
         getSystemService(NotificationManager::class.java)!!.notify(Notifications.ID_SESSION_REQUEST, n)
+        // Show the request on screen straight away. Android lets an app with its accessibility
+        // service on open a screen from the background; otherwise the notification is the way in.
+        if (HostLinkAccessibilityService.isEnabled(this)) runCatching {
+            startActivity(Intent(this, SessionRequestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Log.w(TAG, "could not open the request screen", it) }
         main.postDelayed({
             if (pendingRequest === req) {
                 pendingRequest = null

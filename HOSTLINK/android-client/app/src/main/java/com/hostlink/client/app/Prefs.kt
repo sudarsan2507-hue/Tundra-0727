@@ -23,8 +23,17 @@ class Prefs(context: Context) {
         get() = p.getBoolean("connect_enabled", true)
         set(v) = p.edit().putBoolean("connect_enabled", v).apply()
 
-    fun allowed(capability: String): Boolean = p.getBoolean("cap.$capability", capability != "remote_input")
+    // Everything is allowed by default: Android's own switches (accessibility, screen-share dialog)
+    // and the per-session "Allow" are the real gates. The owner can still switch items off.
+    fun allowed(capability: String): Boolean = p.getBoolean("cap.$capability", true)
     fun setAllowed(capability: String, value: Boolean) = p.edit().putBoolean("cap.$capability", value).apply()
+
+    /** People the owner chose to "always allow": their requests skip the HOSTLINK question
+     *  (Android's own screen-share dialog still appears every time). */
+    var trustedHosts: Set<String>
+        get() = p.getStringSet("trusted_hosts", emptySet())!!.toSet()
+        set(v) = p.edit().putStringSet("trusted_hosts", v).apply()
+    fun isTrusted(name: String) = name in trustedHosts
 
     val isPaired: Boolean get() = deviceId != null && wsUrl != null
 

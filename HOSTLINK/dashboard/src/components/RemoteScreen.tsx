@@ -16,7 +16,10 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
   const [state, setState] = useState<string>("idle");
   const [stats, setStats] = useState<StreamStats | null>(null);
   const [text, setText] = useState("");
-  const [opts, setOpts] = useState({ max_width: 1080, max_fps: 30, max_kbps: 3000 });
+  // A phone screen (phone-to-phone) does not need 1080p: a smaller picture travels faster.
+  const small = typeof window !== "undefined" && window.innerWidth < 700;
+  const [opts, setOpts] = useState(small ? { max_width: 720, max_fps: 30, max_kbps: 1500 } : { max_width: 1080, max_fps: 30, max_kbps: 3000 });
+  const [showStats, setShowStats] = useState(false);
   const [aspect, setAspect] = useState(9 / 19.5);
   const [note, setNote] = useState<string | null>(null);
 
@@ -121,7 +124,8 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
         {!streaming
           ? <button className="primary" disabled={!canScreen} onClick={startStream}>Start screen view</button>
           : <button onClick={stopStream}>Stop screen view</button>}
-        {stats && <span className={`qdot ${dot}`} title={statsTitle} />}
+        {stats && <span className={`qdot ${dot}`} title={statsTitle} onClick={() => setShowStats(!showStats)} />}
+        {stats && showStats && <span className="qtext">{statsTitle}</span>}
         <details className="settings">
           <summary title="Video settings">⚙</summary>
           <div className="settings-pop">

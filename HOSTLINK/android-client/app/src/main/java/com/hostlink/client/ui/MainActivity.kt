@@ -126,12 +126,82 @@ class MainActivity : Activity() {
         root.removeAllViews()
         root.addView(Ui.title(this, "HOSTLINK Client", 24f))
         root.addView(Ui.text(this, "Remote assistance for your own device · v${BuildConfig.VERSION_NAME}", Ui.MUTED, 12f))
-        root.addView(Ui.button(this, "Check for updates", Ui.MUTED) { checkForUpdate(manual = true) })
         renderSession()
+        renderSetup()
         renderControl()
         renderConnection()
-        renderPermissions()
-        renderHistory()
+        root.addView(Ui.button(this, if (showMore) "Hide settings" else "More settings", Ui.MUTED) { showMore = !showMore; render() })
+        if (showMore) {
+            root.addView(Ui.button(this, "Check for updates", Ui.MUTED) { checkForUpdate(manual = true) })
+            renderPermissions()
+            renderHistory()
+        }
+    }
+
+    private var showMore = false
+
+    // ------------------------------------------------------------------ 3-step setup
+    private fun notifOk() = Build.VERSION.SDK_INT < 33 ||
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    private fun batteryOk() = getSystemService(PowerManager::class.java)!!.isIgnoringBatteryOptimizations(packageName)
+
+    private fun renderSetup() {
+        val paired = app.prefs.isPaired
+        val control = HostLinkAccessibilityService.isEnabled(this)
+        val ready = notifOk() && batteryOk()
+        val c = Ui.card(this)
+        if (paired && control && ready) {
+            c.addView(Ui.text(this, "✓ All set", Ui.OK, 20f))
+            c.addView(Ui.text(this, "When someone connects, tap ALLOW, then “Start now”."))
+            root.addView(c); return
+        }
+        c.addView(Ui.title(this, "Setup: 3 steps"))
+        fun step(n: Int, done: Boolean, label: String) =
+            c.addView(Ui.text(this, (if (done) "✓  " else "$n.  ") + label, if (done) Ui.OK else 0xFF111827.toInt(), 17f))
+
+        step(1, paired, "Connect")
+        if (!paired) {
+            c.addView(Ui.button(this, "Scan QR code") { scanQr() })
+            c.addView(Ui.button(this, "Type code instead", Ui.MUTED) { manualPair() })
+        }
+
+        step(2, control, "Allow remote control")
+        if (!control) {
+            c.addView(Ui.text(this, "Tap the button, then tap HOSTLINK → turn it on → Allow.", Ui.MUTED, 13f))
+            c.addView(Ui.button(this, "Turn on remote control") { openAccessibility() })
+            if (Build.VERSION.SDK_INT >= 33) {
+                c.addView(Ui.text(this, "Switch is grey? Tap “App info” → ⋮ (top right) → “Allow restricted settings”, then try again.", Ui.MUTED, 12f))
+                c.addView(Ui.button(this, "App info", Ui.MUTED) {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                })
+            }
+        }
+
+        step(3, ready, "Keep it ready")
+        if (!ready) c.addView(Ui.button(this, "Allow") { askReady() })
+        root.addView(c)
+    }
+
+    /** Opens HOSTLINK's own accessibility page where Android allows it, else the list. */
+    private fun openAccessibility() {
+        val me = android.content.ComponentName(this, HostLinkAccessibilityService::class.java).flattenToString()
+        val direct = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, me)
+        runCatching { startActivity(direct) }.onFailure { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    }
+
+    /** Notifications first (Android 13+), then battery: one button for both. */
+    private fun askReady() {
+        if (!notifOk()) { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF); return }
+        if (!batteryOk()) {
+            @Suppress("BatteryLife")
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIF && notifOk() && app.prefs.isPaired && !batteryOk()) askReady() // go on to battery
+        render()
     }
 
     // ------------------------------------------------------------------ session
@@ -169,12 +239,7 @@ class MainActivity : Activity() {
         val p = app.prefs
         val c = Ui.card(this)
         c.addView(Ui.title(this, "Host connection"))
-        if (!p.isPaired) {
-            c.addView(Ui.text(this, "Not paired. On the host dashboard open “Pair device”, then scan the QR code."))
-            c.addView(Ui.button(this, "Scan pairing QR") { scanQr() })
-            c.addView(Ui.button(this, "Enter pairing code manually", Ui.MUTED) { manualPair() })
-            root.addView(c); return
-        }
+        if (!p.isPaired) return // step 1 of the setup card handles pairing
         val svc = HostLinkService.current
         val state = svc?.connectionState ?: HlpClient.State.DISCONNECTED
         val color = when (state) { HlpClient.State.CONNECTED -> Ui.OK; HlpClient.State.REVOKED, HlpClient.State.AUTH_FAILED -> Ui.DANGER; else -> Ui.WARN }
@@ -263,6 +328,12 @@ class MainActivity : Activity() {
                 text = Prefs.LABELS[cap]; isChecked = app.prefs.allowed(cap); textSize = 15f
                 setPadding(0, Ui.dp(context, 6), 0, Ui.dp(context, 6))
                 setOnCheckedChangeListener { _, v -> app.prefs.setAllowed(cap, v); app.accessLog.add("permission.changed", "$cap=$v") }
+            })
+        }
+        app.prefs.trustedHosts.forEach { who ->
+            c.addView(Ui.text(this, "Always allowed: $who", Ui.MUTED))
+            c.addView(Ui.button(this, "Ask me again for $who", Ui.MUTED) {
+                app.prefs.trustedHosts = app.prefs.trustedHosts - who; app.accessLog.add("trust.removed", who); render()
             })
         }
         c.addView(Ui.title(this, "Android permissions", 16f))

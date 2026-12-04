@@ -118,3 +118,4 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .nav { padding: .4rem .6rem; gap: .2rem .6rem; }
   .nav a { padding: .25rem .4rem; }
 }
+.qtext { font-size: .75rem; color: var(--muted); }
