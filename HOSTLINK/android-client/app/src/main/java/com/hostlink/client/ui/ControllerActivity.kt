@@ -56,9 +56,9 @@ class ControllerActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Control another phone"
+        title = "HOSTLINK controller"
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        frame = FrameLayout(this)
+        frame = FrameLayout(this).apply { fitsSystemWindows = true } // Android 15 draws apps under the status bar otherwise
         web = WebView(this)
         frame.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         buildPanel()
@@ -80,7 +80,8 @@ class ControllerActivity : Activity() {
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                failed = false
+                // "failed" is not reset here: WebView can report the error before this call,
+                // which hid the error and left a blank "Not Found" page. reload() resets it.
                 main.removeCallbacks(slow)
                 main.postDelayed(slow, 8000)
             }
@@ -127,7 +128,7 @@ class ControllerActivity : Activity() {
         }
         web.webChromeClient = chrome
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else if (server != null) { showPanel("Opening…", "Address: $server", busy = true); web.loadUrl(server + path()) } else askServer()
+        else if (server != null) reload() else askServer()
     }
 
     private fun buildPanel() {
@@ -154,12 +155,13 @@ class ControllerActivity : Activity() {
     private fun reload() {
         main.removeCallbacks(retry)
         val server = serverUrl(this) ?: return askServer()
+        failed = false
         showPanel("Opening…", "Address: $server", busy = true)
         web.loadUrl(server + path())
     }
 
     private fun askServer() {
-        val input = EditText(this).apply { hint = "https://your-hostlink.onrender.com"; setText(serverUrl(this@ControllerActivity) ?: "") }
+        val input = EditText(this).apply { hint = "https://your-hostlink.onrender.com"; setText(serverUrl(this@ControllerActivity) ?: DEFAULT_SERVER) }
         AlertDialog.Builder(this).setTitle("HOSTLINK website address").setView(input).setCancelable(false)
             .setPositiveButton("Open") { _, _ ->
                 var u = input.text.toString().trim().trimEnd('/')
@@ -212,6 +214,7 @@ class ControllerActivity : Activity() {
         private const val PREFS = "controller"
         private const val KEY_URL = "url"
         const val EXTRA_PATH = "path"
+        const val DEFAULT_SERVER = "https://hostlink-ailo.onrender.com"
 
         /** The address typed here ("Change address"), else the server this phone is paired with. */
         fun serverUrl(ctx: Context): String? =

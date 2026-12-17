@@ -228,8 +228,8 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ app to app control
     private fun renderControl() {
         val c = Ui.card(this)
-        c.addView(Ui.title(this, "Control another phone"))
-        c.addView(Ui.text(this, "See and control another phone that has HOSTLINK. Its owner must accept first.", Ui.MUTED, 12f))
+        c.addView(Ui.title(this, "Control a laptop or phone"))
+        c.addView(Ui.text(this, "See and control your laptop or another phone that has HOSTLINK. Its owner must accept first.", Ui.MUTED, 12f))
         c.addView(Ui.button(this, "Open controller") { startActivity(Intent(this, ControllerActivity::class.java)) })
         c.addView(Ui.text(this, "New phone? Show a QR here and scan it with the other phone's HOSTLINK app.", Ui.MUTED, 12f))
         c.addView(Ui.button(this, "Add a phone (show QR)", Ui.MUTED) {
