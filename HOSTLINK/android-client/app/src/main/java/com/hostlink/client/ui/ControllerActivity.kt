@@ -13,11 +13,20 @@ import android.view.WindowManager
 import android.content.pm.ActivityInfo
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import com.hostlink.client.app.HostLinkApp
 
 /**
@@ -33,6 +42,17 @@ class ControllerActivity : Activity() {
     private var fullCallback: WebChromeClient.CustomViewCallback? = null
     private lateinit var chrome: WebChromeClient
 
+    // loading / error panel shown over the page, so a slow or failed load never looks stuck
+    private lateinit var panel: LinearLayout
+    private lateinit var panelTitle: TextView
+    private lateinit var panelText: TextView
+    private lateinit var spinner: ProgressBar
+    private val main = Handler(Looper.getMainLooper())
+    private var failed = false
+    private var retries = 0
+    private val slow = Runnable { showPanel("Still loading…", "The free server may be waking up. This can take up to 1 minute.\n\nAddress: ${serverUrl(this) ?: "-"}", busy = true) }
+    private val retry = Runnable { reload() }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +61,7 @@ class ControllerActivity : Activity() {
         frame = FrameLayout(this)
         web = WebView(this)
         frame.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        buildPanel()
         setContentView(frame)
         web.settings.apply {
             javaScriptEnabled = true
@@ -56,6 +77,38 @@ class ControllerActivity : Activity() {
                 if (host != null && host == Uri.parse(serverUrl(this@ControllerActivity) ?: "").host) return false
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, req.url)) }
                 return true
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                failed = false
+                main.removeCallbacks(slow)
+                main.postDelayed(slow, 8000)
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                main.removeCallbacks(slow)
+                if (!failed) { panel.visibility = View.GONE; retries = 0 }
+            }
+
+            override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+                if (!req.isForMainFrame) return
+                failed = true
+                main.removeCallbacks(slow)
+                showPanel("Could not open the website", "${err.description}\n\nAddress: ${req.url}\n\nCheck the address is right, then tap Retry.", busy = false)
+            }
+
+            override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, res: WebResourceResponse) {
+                if (!req.isForMainFrame) return
+                failed = true
+                main.removeCallbacks(slow)
+                if (res.statusCode in 502..504 && retries < 24) {
+                    // Render answers 502/503 while the free server wakes up: try again by itself
+                    retries++
+                    showPanel("Waking up the server…", "This can take up to 1 minute. Trying again by itself (${retries})…", busy = true)
+                    main.postDelayed(retry, 5000)
+                } else {
+                    showPanel("The website gave an error", "Error ${res.statusCode}\n\nAddress: ${req.url}", busy = false)
+                }
             }
         }
         chrome = object : WebChromeClient() {
@@ -74,20 +127,49 @@ class ControllerActivity : Activity() {
         }
         web.webChromeClient = chrome
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else if (server != null) web.loadUrl(server + path()) else askServer()
+        else if (server != null) { showPanel("Opening…", "Address: $server", busy = true); web.loadUrl(server + path()) } else askServer()
+    }
+
+    private fun buildPanel() {
+        panel = Ui.column(this, 24).apply { setBackgroundColor(0xFFFFFFFF.toInt()); gravity = Gravity.CENTER }
+        spinner = ProgressBar(this)
+        panelTitle = Ui.title(this, "Opening…").apply { gravity = Gravity.CENTER }
+        panelText = Ui.text(this, "").apply { gravity = Gravity.CENTER }
+        panel.addView(spinner)
+        panel.addView(panelTitle)
+        panel.addView(panelText)
+        panel.addView(Ui.row(this,
+            Ui.button(this, "Retry") { retries = 0; reload() },
+            Ui.button(this, "Change address", color = 0xFF6B7280.toInt()) { askServer() }))
+        frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun showPanel(title: String, text: String, busy: Boolean) {
+        panelTitle.text = title
+        panelText.text = text
+        spinner.visibility = if (busy) View.VISIBLE else View.GONE
+        panel.visibility = View.VISIBLE
+    }
+
+    private fun reload() {
+        main.removeCallbacks(retry)
+        val server = serverUrl(this) ?: return askServer()
+        showPanel("Opening…", "Address: $server", busy = true)
+        web.loadUrl(server + path())
     }
 
     private fun askServer() {
-        val input = EditText(this).apply { hint = "https://your-hostlink.onrender.com" }
+        val input = EditText(this).apply { hint = "https://your-hostlink.onrender.com"; setText(serverUrl(this@ControllerActivity) ?: "") }
         AlertDialog.Builder(this).setTitle("HOSTLINK website address").setView(input).setCancelable(false)
             .setPositiveButton("Open") { _, _ ->
                 var u = input.text.toString().trim().trimEnd('/')
-                if (u.isEmpty()) { finish(); return@setPositiveButton }
+                if (u.isEmpty()) { if (serverUrl(this) == null) finish(); return@setPositiveButton }
                 if (!u.startsWith("http")) u = "https://$u"
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_URL, u).apply()
-                web.loadUrl(u + path())
+                retries = 0
+                reload()
             }
-            .setNegativeButton("Cancel") { _, _ -> finish() }.show()
+            .setNegativeButton("Cancel") { _, _ -> if (serverUrl(this) == null) finish() }.show()
     }
 
     /** Lets the dashboard's full view turn the phone sideways (for a laptop screen) and hide
@@ -124,16 +206,16 @@ class ControllerActivity : Activity() {
         }
     }
 
-    override fun onDestroy() { web.destroy(); super.onDestroy() }
+    override fun onDestroy() { main.removeCallbacksAndMessages(null); web.destroy(); super.onDestroy() }
 
     companion object {
         private const val PREFS = "controller"
         private const val KEY_URL = "url"
         const val EXTRA_PATH = "path"
 
-        /** The server this phone is paired with, else the address typed last time. */
+        /** The address typed here ("Change address"), else the server this phone is paired with. */
         fun serverUrl(ctx: Context): String? =
-            (ctx.applicationContext as HostLinkApp).prefs.serverUrl?.trimEnd('/')
-                ?: ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_URL, null)
+            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_URL, null)
+                ?: (ctx.applicationContext as HostLinkApp).prefs.serverUrl?.trimEnd('/')
     }
 }
