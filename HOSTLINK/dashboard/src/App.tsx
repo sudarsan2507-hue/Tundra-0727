@@ -4,6 +4,8 @@ import Layout from "./components/Layout";
 import { api, auth } from "./services/api";
 import { live } from "./services/live";
 import type { User } from "./services/types";
+import { inApp } from "./services/app";
+import AppHome from "./pages/AppHome";
 import AuditPage from "./pages/AuditPage";
 import DeviceDetailPage from "./pages/DeviceDetailPage";
 import DevicesPage from "./pages/DevicesPage";
@@ -40,7 +42,7 @@ export default function App() {
     <Ctx.Provider value={{ user, setUser, logout }}>
       <Layout>
         <Routes>
-          <Route path="/" element={<OverviewPage />} />
+          <Route path="/" element={inApp ? <AppHome /> : <OverviewPage />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/devices/:id" element={<DeviceDetailPage />} />
           <Route path="/sessions/:id" element={<SessionPage />} />

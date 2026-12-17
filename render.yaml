@@ -7,6 +7,13 @@ services:
     dockerContext: ./HOSTLINK
     dockerfilePath: ./HOSTLINK/infrastructure/docker/render.Dockerfile
     healthCheckPath: /healthz
+    # Only rebuild (and restart) the website when the website itself changes. On the free plan a
+    # restart forgets the paired devices, so app-only or laptop-only pushes must not restart it.
+    buildFilter:
+      paths:
+        - HOSTLINK/backend/**
+        - HOSTLINK/dashboard/**
+        - HOSTLINK/infrastructure/docker/render.Dockerfile
     envVars:
       - key: HOSTLINK_ENV
         value: production

@@ -27,5 +27,5 @@ sleep 1
    > "$WORK/agent.log" 2>&1) & PIDS+=($!)
 sleep 3
 cd "$HERE"
-ALLOW_CMD="$AGENT_PY $HERE/desktop_click_allow.py" STOP_CMD="$AGENT_PY $HERE/desktop_click_stop.py" NODE_PATH="${NODE_PATH:-$(npm root -g)}" DASH_URL=http://127.0.0.1:5174 TARGET="$WORK/target.txt" DISPLAY=$DISP OUT_DIR="$OUT" node e2e-desktop.mjs
+ALLOW_CMD="$AGENT_PY $HERE/desktop_click_allow.py" STOP_CMD="$AGENT_PY $HERE/desktop_click_stop.py" NODE_PATH="${NODE_PATH:-$(npm root -g)}" DASH_URL=http://127.0.0.1:5174 TARGET="$WORK/target.txt" DISPLAY=$DISP OUT_DIR="$OUT" node "${E2E_SCRIPT:-e2e-desktop.mjs}"
 echo "artifacts in $OUT (logs in $WORK)"

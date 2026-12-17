@@ -152,3 +152,21 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   max-height: 100%; overflow-y: auto; }
 .stage.focus .pc-keys-pop { right: 0; left: auto; bottom: 3.6rem; max-height: 70vh; overflow-y: auto; }
 .stage:fullscreen { padding: .3rem; }
+
+/* ---- inside the HOSTLINK phone app: slim bar, big cards, no tables ---- */
+.app-shell { min-height: 100dvh; display: flex; flex-direction: column; }
+.app-top { display: flex; align-items: center; gap: .6rem; padding: .55rem .9rem; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.app-top .brand { font-size: 1.1rem; color: var(--text); }
+.app-top .grow { flex: 1; }
+.app-main { padding: .8rem; min-width: 0; }
+.app-main:has(.session-page) { padding: .5rem; }
+.app-home { display: flex; flex-direction: column; gap: .7rem; }
+.dev-card { display: flex; align-items: center; gap: .8rem; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: .9rem; }
+.dev-card.off { opacity: .6; }
+.dev-icon { font-size: 2rem; }
+.dev-info { flex: 1; min-width: 0; }
+.dev-name { font-size: 1.1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-info .dot { display: inline-block; vertical-align: middle; }
+button.big { padding: .75rem 1.1rem; font-size: 1rem; }
+.app-session-top { margin-bottom: .5rem; gap: .5rem; }
+.app-session-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

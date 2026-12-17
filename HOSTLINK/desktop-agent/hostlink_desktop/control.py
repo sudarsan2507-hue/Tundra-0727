@@ -14,6 +14,8 @@ from .screen import primary_monitor
 MAC = sys.platform == "darwin"
 CTRL = Key.cmd if MAC else Key.ctrl
 
+MODS = {"ctrl": CTRL, "shift": Key.shift}  # held during a click ("mods")
+
 # key name (sent by the dashboard) -> keys pressed together
 KEYS: dict[str, list] = {
     "back": [Key.cmd, "["] if MAC else [Key.alt, Key.left],
@@ -55,6 +57,15 @@ class Control:
     def apply(self, p: dict) -> str | None:
         """Runs one input. Returns an error message for the operator, or None."""
         a = p.get("action")
+        mods = [MODS[m] for m in (p.get("mods") or []) if m in MODS]
+        if mods and a in ("tap", "long_press", "swipe"):
+            for m in mods:  # ctrl / shift held during the click: pick several tabs, files or lines
+                self.kb.press(m)
+            try:
+                return self.apply({k: v for k, v in p.items() if k != "mods"})
+            finally:
+                for m in reversed(mods):
+                    self.kb.release(m)
         if a in ("tap", "long_press"):
             self.mouse.position = self._xy(p["x"], p["y"])
             time.sleep(0.02)

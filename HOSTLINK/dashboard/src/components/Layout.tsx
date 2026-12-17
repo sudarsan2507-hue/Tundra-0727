@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
 import { useAuth } from "../App";
+import { inApp } from "../services/app";
 import { live } from "../services/live";
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -11,6 +12,18 @@ export default function Layout({ children }: { children: ReactNode }) {
     const b = live.on("connection", (e) => setOnline(e.connected));
     return () => { a(); b(); };
   }, []);
+  if (inApp) return ( // the phone app: a slim bar, no side menu
+    <div className="app-shell">
+      <header className="app-top">
+        <NavLink to="/" className="brand">HOST<span>LINK</span></NavLink>
+        <span className="grow" />
+        <div className={online ? "dot on" : "dot"} title={online ? "connected" : "reconnecting"} />
+        <span className="muted small">{user?.username}</span>
+        <button className="link" onClick={logout}>Sign out</button>
+      </header>
+      <main className="app-main">{children}</main>
+    </div>
+  );
   return (
     <div className="shell">
       <aside className="nav">

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import fractions
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import mss
 import numpy as np
@@ -48,7 +49,10 @@ class ScreenTrack(VideoStreamTrack):
         super().__init__()
         self.max_width, self.fps = max_width, max(1, min(30, max_fps))
         self.pointer = pointer  # () -> (x, y) in screen pixels, or None
-        self.sct = mss.mss()
+        # mss on Windows keeps GDI handles that only work in the thread that made them, so one
+        # thread of our own makes the mss object and does every grab (a shared pool gave black/no video)
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="capture")
+        self.sct = None
         self.mon = primary_monitor()
         self.size = fit(self.mon["width"], self.mon["height"], max_width)
         self._start: float | None = None
@@ -61,7 +65,7 @@ class ScreenTrack(VideoStreamTrack):
         wait = self._start + self._n / self.fps - time.monotonic()
         if wait > 0:
             await asyncio.sleep(wait)
-        img = await asyncio.get_running_loop().run_in_executor(None, self._grab)
+        img = await asyncio.get_running_loop().run_in_executor(self.pool, self._grab)
         frame = VideoFrame.from_ndarray(img, format="bgra").reformat(width=self.size[0], height=self.size[1], format="yuv420p")
         frame.pts = int((time.monotonic() - self._start) * VIDEO_CLOCK)
         frame.time_base = fractions.Fraction(1, VIDEO_CLOCK)
@@ -72,6 +76,8 @@ class ScreenTrack(VideoStreamTrack):
         if self._n % (self.fps * 3) == 0:
             self.mon = primary_monitor()
             self.size = fit(self.mon["width"], self.mon["height"], self.max_width)
+        if self.sct is None:
+            self.sct = mss.mss()
         img = np.array(self.sct.grab(self.mon))  # BGRA, physical pixels
         p = self.pointer()
         if p is not None:
@@ -80,7 +86,16 @@ class ScreenTrack(VideoStreamTrack):
 
     def stop(self) -> None:
         super().stop()
+        try:  # stop() can be called twice (by us and when the connection closes)
+            self.pool.submit(self._close)
+            self.pool.shutdown(wait=False)
+        except RuntimeError:
+            pass
+
+    def _close(self) -> None:
         try:
-            self.sct.close()
+            if self.sct is not None:
+                self.sct.close()
         except Exception:
             pass
+        self.sct = None

@@ -1,9 +1,10 @@
 // Converts pointer events on the remote-screen element into HLP REMOTE_INPUT payloads.
 export interface Pt { x: number; y: number; t: number }
+export type Mod = "ctrl" | "shift"; // laptops: held during a click (pick several tabs or files)
 
 export type RemoteInput =
-  | { action: "tap" | "long_press"; x: number; y: number }
-  | { action: "swipe"; x: number; y: number; x2: number; y2: number; duration_ms: number; drag?: boolean }
+  | { action: "tap" | "long_press"; x: number; y: number; mods?: Mod[] }
+  | { action: "swipe"; x: number; y: number; x2: number; y2: number; duration_ms: number; drag?: boolean; mods?: Mod[] }
   | { action: "scroll"; x: number; y: number; direction: "up" | "down" | "left" | "right" }
   | { action: "key"; key: string }
   | { action: "text"; text: string };

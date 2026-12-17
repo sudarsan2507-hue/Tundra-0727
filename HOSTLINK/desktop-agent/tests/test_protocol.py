@@ -50,7 +50,7 @@ def test_store_secret_roundtrip(tmp_path):
     st.data.update({"device_id": "d", "ws_url": "ws://x", "secret": system.protect(b"abc")})
     st.save()
     st2 = system.Store(tmp_path)
-    assert st2.paired and st2.secret() == b"abc" and st2.get("stay_awake") is True
+    assert st2.paired and st2.secret() == b"abc" and st2.get("stay_awake") is False
 
 
 def test_update_version_and_swap(tmp_path):
@@ -77,3 +77,37 @@ def test_update_download_rejects_bad_checksum(tmp_path, monkeypatch):
         assert not (tmp_path / "b.exe").exists()
         return
     raise AssertionError("damaged download accepted")
+
+
+def test_background_options_turned_off_once(tmp_path):
+    from hostlink_desktop import system
+    (tmp_path / "settings.json").write_text('{"stay_awake": true, "autostart": true, "lid_keep_running": true}')
+    st = system.Store(tmp_path)
+    assert not st.get("stay_awake") and not st.get("autostart") and not st.get("lid_keep_running")
+    st.set("stay_awake", True)  # the owner ticks it again: it stays on
+    assert system.Store(tmp_path).get("stay_awake") is True
+
+
+def test_ctrl_click_holds_modifier():
+    import pytest
+    try:
+        from hostlink_desktop import control  # pynput needs a screen
+    except ImportError as e:
+        pytest.skip(f"no display: {e}")
+    c = control.Control.__new__(control.Control)
+    log = []
+    class KB:
+        def press(self, k): log.append(("press", k))
+        def release(self, k): log.append(("release", k))
+    c.kb = KB()
+    c.apply = control.Control.apply.__get__(c)
+    seen = []
+    orig = control.Control.apply
+    def inner(p):
+        if p.get("mods"):
+            return orig(c, p)
+        seen.append(p)
+    c.apply = inner
+    orig(c, {"action": "tap", "x": 0.5, "y": 0.5, "mods": ["ctrl"]})
+    assert seen == [{"action": "tap", "x": 0.5, "y": 0.5}]
+    assert log == [("press", control.MODS["ctrl"]), ("release", control.MODS["ctrl"])]

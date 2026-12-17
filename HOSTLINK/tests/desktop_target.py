@@ -14,6 +14,7 @@ entry.place(relx=0.25, rely=0.45, relwidth=0.5, relheight=0.1)
 # no window manager on the test screen: take keyboard focus on click, as Windows would
 root.bind_all("<Button-1>", lambda e: (clicks.append("L"), e.widget.focus_force()))
 root.bind_all("<Button-3>", lambda e: clicks.append("R"))
+root.bind_all("<Control-Button-1>", lambda e: clicks.append("C"))  # ctrl + click (pick several tabs)
 root.bind_all("<Control-a>", lambda e: clicks.append("A"))  # records that Ctrl+A arrived as a combination
 
 

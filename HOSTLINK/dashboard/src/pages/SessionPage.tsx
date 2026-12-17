@@ -4,6 +4,7 @@ import { useAuth } from "../App";
 import DevicePanel from "../components/DevicePanel";
 import RemoteScreen from "../components/RemoteScreen";
 import { api } from "../services/api";
+import { inApp, isComputer } from "../services/app";
 import { live } from "../services/live";
 import type { Device, RemoteSession } from "../services/types";
 
@@ -32,6 +33,26 @@ export default function SessionPage() {
   const remaining = s.expires_at && active ? Math.max(0, Math.round((new Date(s.expires_at).getTime() - now) / 1000)) : null;
   const fmt = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
 
+  const desktop = !!device && isComputer(device.android_version);
+  const disconnect = () => api.endSession(id).then(setS).catch((e) => setError(e.message));
+  if (inApp) return ( // the phone app: the screen first, everything else folded away
+    <div className={active ? "session-page" : undefined}>
+      <div className="row between app-session-top">
+        <Link to="/">← Devices</Link>
+        <b>{device?.name ?? "…"}</b>
+        {(active || s.state === "requested") && canDrive ? <button className="danger" onClick={disconnect}>Disconnect</button> : <span />}
+      </div>
+      {error && <div className="error">{error}</div>}
+      {s.state === "requested" && <div className="card notice">Waiting for the owner to press Allow on {device?.name ?? "the device"}…</div>}
+      {["ended", "rejected", "expired"].includes(s.state) && <div className="card notice">Session {s.state}{s.reason ? `: ${s.reason}` : ""}. <Link to="/">Back to devices</Link></div>}
+      {active && <>
+        <div className="card session-left"><RemoteScreen sessionId={id} canInput={canDrive && !!s.granted.remote_input} canScreen={canDrive && !!s.granted.screen}
+          onAspect={(a) => setLandscape(a > 1)} desktop={desktop} appMode /></div>
+        {canDrive && <details className="card"><summary>More tools (files, apps, info)</summary>
+          <DevicePanel sessionId={id} granted={s.granted} active={active} /></details>}
+      </>}
+    </div>
+  );
   return (
     <div className={active ? "session-page" : undefined}>
       <div className="row between">
@@ -51,7 +72,7 @@ export default function SessionPage() {
         <>
           <div className={`session-grid${landscape ? " landscape" : ""}`}>
             <div className="card session-left"><RemoteScreen sessionId={id} canInput={canDrive && !!s.granted.remote_input} canScreen={canDrive && !!s.granted.screen} onAspect={(a) => setLandscape(a > 1)}
-              desktop={!!device && /^(windows|macos|linux)/i.test(device.android_version)} /></div>
+              desktop={desktop} /></div>
             <div className="session-right">
               <p className="muted small">Allowed by the owner: {Object.entries(s.granted).filter(([, v]) => v).map(([k]) => k).join(", ") || "nothing"}</p>
               {canDrive ? <DevicePanel sessionId={id} granted={s.granted} active={active} /> : <div className="card muted">Read-only: this session belongs to another user.</div>}

@@ -88,6 +88,13 @@ try {
   await waitFor(() => target()[1].includes("A"), "Ctrl+A arrived as a key combination");
   await page.click("button[title='Esc']");
   step("key combination (Ctrl+A) and Esc worked");
+  // Ctrl stays held for clicks until tapped off (pick several tabs)
+  await page.click("button[title^='Hold Ctrl']");
+  Object.assign(box, await page.locator("video").boundingBox()); // the layout changed after leaving the full view
+  if (MOBILE) await page.touchscreen.tap(...at(0.5, 0.5)); else await page.mouse.click(...at(0.5, 0.5));
+  await waitFor(() => target()[1].includes("C"), "ctrl + click");
+  await page.click("button[title^='Hold Ctrl']");
+  step("Ctrl + click arrived (several tabs can be picked)");
   if (!MOBILE) {
     await page.mouse.click(...at(0.5, 0.5), { button: "right" });
     await waitFor(() => target()[1].includes("R"), "right click");

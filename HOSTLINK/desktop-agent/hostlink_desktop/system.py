@@ -94,7 +94,8 @@ def unprotect(text: str) -> bytes:
 class Store:
     """settings.json: pairing (secret protected), options, people always allowed."""
 
-    DEFAULTS = {"autostart": True, "stay_awake": True, "lid_keep_running": True, "trusted": [], "server": ""}
+    # Background options are off until the owner ticks them.
+    DEFAULTS = {"autostart": False, "stay_awake": False, "lid_keep_running": False, "trusted": [], "server": ""}
 
     def __init__(self, directory: Path):
         self.path = directory / "settings.json"
@@ -102,6 +103,12 @@ class Store:
             self.data = {**self.DEFAULTS, **json.loads(self.path.read_text())}
         except Exception:
             self.data = dict(self.DEFAULTS)
+        if not self.data.get("bg_off_v2"):  # older versions had them on by default: turn them off once
+            self.data.update(autostart=False, stay_awake=False, lid_keep_running=False, bg_off_v2=True)
+            try:
+                self.save()
+            except OSError:
+                pass
 
     def save(self) -> None:
         tmp = self.path.with_suffix(".tmp")
@@ -134,6 +141,18 @@ class Store:
 
 _ES_CONTINUOUS, _ES_SYSTEM, _ES_DISPLAY = 0x80000000, 0x00000001, 0x00000002
 _caffeinate: subprocess.Popen | None = None
+
+
+def hide_from_capture(win) -> None:
+    """Windows 10 (2004+) / 11: keep a window (the red bar) out of the screen picture, so it never
+    covers what the controller sees. The owner still sees it. Ignored elsewhere."""
+    if not WIN:
+        return
+    try:
+        hwnd = int(win.wm_frame(), 16)
+        ctypes.windll.user32.SetWindowDisplayAffinity(hwnd, 0x11)  # WDA_EXCLUDEFROMCAPTURE
+    except Exception:
+        pass
 
 
 def keep_awake(system: bool, display: bool = False) -> None:

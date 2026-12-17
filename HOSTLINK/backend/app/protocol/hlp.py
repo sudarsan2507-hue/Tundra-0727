@@ -292,6 +292,7 @@ class RemoteInputIn(BaseModel):
                  "copy", "paste", "cut", "select_all", "undo", "redo", "close_window", "task_manager",
                  "arrow_up", "arrow_down", "arrow_left", "arrow_right", "page_up", "page_down"] | None = None
     drag: bool | None = None  # laptops: a swipe drags (hold mouse button) instead of scrolling
+    mods: list[Literal["ctrl", "shift"]] | None = Field(default=None, max_length=2)  # laptops: ctrl/shift + click (pick several tabs or files)
     text: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")

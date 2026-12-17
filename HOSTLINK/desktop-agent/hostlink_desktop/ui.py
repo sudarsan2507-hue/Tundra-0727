@@ -29,6 +29,9 @@ class App:
         self.request_win: tk.Toplevel | None = None
         self.request_sid: str | None = None
         self.bar: tk.Toplevel | None = None
+        self.bar_who = ""
+        self._dragged = False
+        self._grab = (0, 0, 0, 0)
         self.body = ttk.Frame(self.root, padding=16)
         self.body.pack(fill="both", expand=True)
         self.render()
@@ -225,7 +228,7 @@ class App:
         f = ttk.Frame(w, padding=18)
         f.pack(fill="both")
         ttk.Label(f, text=f"{who} wants to see and control this laptop", font=("Segoe UI", 13, "bold"), wraplength=360).pack(anchor="w")
-        ttk.Label(f, text="They will see your screen and can use the mouse and keyboard. You can stop any time with the red bar at the top.",
+        ttk.Label(f, text="They will see your screen and can use the mouse and keyboard. You can stop any time with the small red bar (drag it anywhere, or shrink it to a dot with –).",
                   foreground=MUTED, wraplength=360).pack(anchor="w", pady=(4, 10))
         always = tk.BooleanVar(value=False)
         tk.Button(f, text="ALLOW", bg=GREEN, fg="white", font=("Segoe UI", 14, "bold"), relief="flat",
@@ -244,22 +247,64 @@ class App:
             self.request_win, self.request_sid = None, None
 
     def on_session(self, who):
-        """Red bar at the top of the screen for the whole session: who is in control + Stop."""
+        """Small red bar for the whole session: who is in control, Stop, and "–" to shrink it to a
+        dot. Drag it anywhere. It is hidden from the picture the controller sees."""
+        self.bar_who = who
+        self._show_bar(small=bool(self.store.get("bar_small")))
+        self.status.set(f"● {who} is connected")
+        self.apply_power()  # screen stays on during the session
+
+    def _show_bar(self, small: bool):
         if self.bar is not None:
             self.bar.destroy()
+        self.store.set("bar_small", small)
         bar = self.bar = tk.Toplevel(self.root)
         bar.overrideredirect(True)
         bar.attributes("-topmost", True)
         bar.configure(bg=RED)
-        tk.Label(bar, text=f"●  {who} is controlling this laptop", bg=RED, fg="white",
-                 font=("Segoe UI", 10, "bold")).pack(side="left", padx=(12, 8), pady=4)
-        tk.Button(bar, text="Stop", command=self.agent.stop_session, relief="flat", bg="white", fg=RED,
-                  font=("Segoe UI", 9, "bold")).pack(side="right", padx=6, pady=3)
+        if small:
+            dot = tk.Label(bar, text="●", bg=RED, fg="white", font=("Segoe UI", 12, "bold"), cursor="hand2")
+            dot.pack(padx=7, pady=2)
+            grips = [bar, dot]
+            # a click (not a drag) opens the bar again; after the drag handler has run
+            dot.bind("<ButtonRelease-1>", lambda e: bar.after(1, lambda: (not self._dragged) and self._show_bar(small=False)), add="+")
+        else:
+            label = tk.Label(bar, text=f"●  {self.bar_who} is controlling", bg=RED, fg="white",
+                             font=("Segoe UI", 9, "bold"), cursor="fleur")
+            label.pack(side="left", padx=(10, 6), pady=3)
+            tk.Button(bar, text="Stop", command=self.agent.stop_session, relief="flat", bg="white", fg=RED,
+                      font=("Segoe UI", 8, "bold")).pack(side="right", padx=(2, 5), pady=3)
+            tk.Button(bar, text="–", command=lambda: self._show_bar(small=True), relief="flat", bg=RED, fg="white",
+                      activebackground=RED, font=("Segoe UI", 9, "bold"), width=2).pack(side="right", pady=3)
+            grips = [bar, label]
+        for g in grips:  # drag to move
+            g.bind("<ButtonPress-1>", self._bar_press, add="+")
+            g.bind("<B1-Motion>", self._bar_move, add="+")
+            g.bind("<ButtonRelease-1>", self._bar_release, add="+")
         bar.update_idletasks()
-        x = (bar.winfo_screenwidth() - bar.winfo_reqwidth()) // 2
-        bar.geometry(f"+{x}+0")
-        self.status.set(f"● {who} is connected")
-        self.apply_power()  # screen stays on during the session
+        pos = self.store.get("bar_pos")
+        if pos:
+            x = min(max(0, pos[0]), bar.winfo_screenwidth() - bar.winfo_reqwidth())
+            y = min(max(0, pos[1]), bar.winfo_screenheight() - bar.winfo_reqheight())
+        else:
+            x, y = (bar.winfo_screenwidth() - bar.winfo_reqwidth()) // 2, 0
+        bar.geometry(f"+{x}+{y}")
+        system.hide_from_capture(bar)
+
+    def _bar_press(self, e):
+        self._dragged = False
+        self._grab = (e.x_root - self.bar.winfo_x(), e.y_root - self.bar.winfo_y(), e.x_root, e.y_root)
+
+    def _bar_move(self, e):
+        gx, gy, sx, sy = self._grab
+        if abs(e.x_root - sx) + abs(e.y_root - sy) > 4:
+            self._dragged = True
+        if self._dragged:
+            self.bar.geometry(f"+{e.x_root - gx}+{e.y_root - gy}")
+
+    def _bar_release(self, e):
+        if self._dragged and self.bar is not None:
+            self.store.set("bar_pos", [self.bar.winfo_x(), self.bar.winfo_y()])
 
     def on_session_end(self, reason):
         if self.bar is not None:

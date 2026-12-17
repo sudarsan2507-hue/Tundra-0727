@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { classify, toVideoCoords, wheelToScroll, type Pt, type RemoteInput } from "../services/gestures";
+import { classify, toVideoCoords, wheelToScroll, type Mod, type Pt, type RemoteInput } from "../services/gestures";
 import { live } from "../services/live";
 import { ScreenViewer, type StreamStats } from "../services/webrtc";
 
-interface Props { sessionId: string; canInput: boolean; canScreen: boolean; onAspect?: (aspect: number) => void; desktop?: boolean }
+interface Props {
+  sessionId: string; canInput: boolean; canScreen: boolean; onAspect?: (aspect: number) => void; desktop?: boolean;
+  appMode?: boolean; // inside the HOSTLINK phone app: start the picture and the full view by itself
+}
 
 // Extra keys for laptops / PCs (HOSTLINK for laptop), in the "⌨" menu.
 const PC_KEYS: [string, string][] = [
@@ -13,7 +16,7 @@ const PC_KEYS: [string, string][] = [
   ["task_manager", "Task manager"],
 ];
 
-export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect, desktop }: Props) {
+export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect, desktop, appMode }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const viewer = useRef<ScreenViewer | null>(null);
@@ -30,6 +33,11 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   const [showStats, setShowStats] = useState(false);
   const [dragMode, setDragMode] = useState(false); // laptops: finger drag = scroll (off) or hold-and-drag (on)
   const mouseRef = useRef(false);
+  // laptops: Ctrl / Shift stay held for every click until tapped off (pick several tabs, files, lines)
+  const [mods, setMods] = useState<Mod[]>([]);
+  const modsRef = useRef<Mod[]>([]);
+  const evMods = useRef<Mod[]>([]);
+  const toggleMod = (m: Mod) => setMods((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]));
   // zoom: pinch with two fingers (or ctrl + wheel, or the + / − buttons); move with two fingers
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 });
   const zoomRef = useRef(zoom); zoomRef.current = zoom;
@@ -43,8 +51,13 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   const [aspect, setAspect] = useState(9 / 19.5);
   const [note, setNote] = useState<string | null>(null);
 
+  modsRef.current = mods;
   const send = (data: RemoteInput) => {
     if (!canInput) return;
+    if (desktop && (data.action === "tap" || data.action === "long_press" || data.action === "swipe")) {
+      const m = [...new Set([...modsRef.current, ...evMods.current])];
+      if (m.length) data = { ...data, mods: m };
+    }
     live.send({ type: "input", session_id: sessionId, data });
   };
 
@@ -135,6 +148,7 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
     const p = point(e); if (!p) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     mouseRef.current = e.pointerType === "mouse";
+    evMods.current = [...(e.ctrlKey || e.metaKey ? ["ctrl" as Mod] : []), ...(e.shiftKey ? ["shift" as Mod] : [])]; // a real ctrl/shift + click
     down.current = { ...p, t: performance.now() };
   };
   const onUp = (e: PointerEvent) => {
@@ -196,11 +210,21 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   const playing = !!stats;
   const sideways = aspect > 1;
   const phoneSized = typeof window !== "undefined" && Math.min(window.innerWidth, window.innerHeight) < 600;
-  // a laptop on a phone: go straight to the full view once the picture arrives
+  // in the app: start the picture by itself
+  const autoStarted = useRef(false);
   useEffect(() => {
-    if (desktop && phoneSized && playing && !autoFocused.current) { autoFocused.current = true; setFocus(true); }
+    if (!appMode || !canScreen || autoStarted.current) return;
+    let t = 0;
+    const go = () => { window.clearTimeout(t); t = window.setTimeout(() => { if (!autoStarted.current) { autoStarted.current = true; startStream(); } }, 300); };
+    const off = live.on("hello", go);
+    if (live.connected) go();
+    return () => { off(); window.clearTimeout(t); };
+  }, [appMode, canScreen]);
+  // a laptop on a phone (or anything in the app): go straight to the full view once the picture arrives
+  useEffect(() => {
+    if ((appMode || (desktop && phoneSized)) && playing && !autoFocused.current) { autoFocused.current = true; setFocus(true); }
     if (!playing) autoFocused.current = false;
-  }, [desktop, phoneSized, playing]);
+  }, [desktop, phoneSized, playing, appMode]);
   // inside the HOSTLINK app: turn the phone sideways and hide the phone's bars in the full view
   useEffect(() => {
     const bridge = (window as unknown as { HostLinkApp?: { setLandscape?: (on: boolean) => void; setImmersive?: (on: boolean) => void } }).HostLinkApp;
@@ -286,6 +310,10 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
             <K icon="⊞" label="Start" title="Start menu (Windows key)" disabled={!canInput} onClick={() => send({ action: "key", key: "win" })} />
             <K icon="▭" label="Desktop" title="Show desktop" disabled={!canInput} onClick={() => send({ action: "key", key: "show_desktop" })} />
             <K icon="Esc" label="Cancel" title="Esc" disabled={!canInput} onClick={() => send({ action: "key", key: "escape" })} />
+            <K icon="Ctrl" label={mods.includes("ctrl") ? "Ctrl on" : "Ctrl"} on={mods.includes("ctrl")} disabled={!canInput}
+              title="Hold Ctrl for every click until tapped again: tap several tabs or files to pick them all" onClick={() => toggleMod("ctrl")} />
+            <K icon="⇧" label={mods.includes("shift") ? "Shift on" : "Shift"} on={mods.includes("shift")} disabled={!canInput}
+              title="Hold Shift for every click until tapped again: pick everything from the first to the last tab or file" onClick={() => toggleMod("shift")} />
             <K icon={dragMode ? "✥" : "↕"} label={dragMode ? "Drag" : "Scroll"} on={dragMode} disabled={!canInput}
               title={dragMode ? "Finger drag = hold and drag (select, move windows). Tap for scrolling" : "Finger drag = scroll. Tap for hold-and-drag"}
               onClick={() => setDragMode(!dragMode)} />
