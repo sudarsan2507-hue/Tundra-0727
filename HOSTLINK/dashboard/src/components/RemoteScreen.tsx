@@ -3,9 +3,17 @@ import { classify, toVideoCoords, wheelToScroll, type Pt, type RemoteInput } fro
 import { live } from "../services/live";
 import { ScreenViewer, type StreamStats } from "../services/webrtc";
 
-interface Props { sessionId: string; canInput: boolean; canScreen: boolean; onAspect?: (aspect: number) => void }
+interface Props { sessionId: string; canInput: boolean; canScreen: boolean; onAspect?: (aspect: number) => void; desktop?: boolean }
 
-export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect }: Props) {
+// Extra keys for laptops / PCs (HOSTLINK for laptop), in the "⌨" menu.
+const PC_KEYS: [string, string][] = [
+  ["copy", "Copy"], ["paste", "Paste"], ["cut", "Cut"], ["select_all", "Select all"], ["undo", "Undo"], ["redo", "Redo"],
+  ["tab", "Tab"], ["delete", "Delete"], ["arrow_up", "↑"], ["arrow_down", "↓"], ["arrow_left", "←"], ["arrow_right", "→"],
+  ["page_up", "Page up"], ["page_down", "Page down"], ["task_view", "All windows"], ["close_window", "Close window"],
+  ["task_manager", "Task manager"],
+];
+
+export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect, desktop }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const viewer = useRef<ScreenViewer | null>(null);
@@ -20,6 +28,8 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
   const small = typeof window !== "undefined" && window.innerWidth < 700;
   const [opts, setOpts] = useState(small ? { max_width: 720, max_fps: 30, max_kbps: 1500 } : { max_width: 1080, max_fps: 30, max_kbps: 3000 });
   const [showStats, setShowStats] = useState(false);
+  const [dragMode, setDragMode] = useState(false); // laptops: finger drag = scroll (off) or hold-and-drag (on)
+  const mouseRef = useRef(false);
   const [aspect, setAspect] = useState(9 / 19.5);
   const [note, setNote] = useState<string | null>(null);
 
@@ -78,6 +88,7 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
   const onDown = (e: PointerEvent) => {
     const p = point(e); if (!p) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    mouseRef.current = e.pointerType === "mouse";
     down.current = { ...p, t: performance.now() };
   };
   const onUp = (e: PointerEvent) => {
@@ -88,7 +99,10 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
     // allow swipes that end outside the picture: clamp instead of dropping
     const p = point(e) ?? toVideoCoords(Math.min(Math.max(e.clientX, r.left), r.right), Math.min(Math.max(e.clientY, r.top), r.bottom), r, v.videoWidth, v.videoHeight);
     if (!p) return;
-    send(classify(start, { ...p, t: performance.now() }));
+    const g = classify(start, { ...p, t: performance.now() });
+    // On a laptop a real mouse always drags; a finger scrolls unless drag mode is on.
+    if (desktop && g.action === "swipe" && (dragMode || mouseRef.current)) g.drag = true;
+    send(g);
   };
   // Native, non-passive listener: React's onWheel is passive, so it cannot stop the page from scrolling.
   const sendRef = useRef(send);
@@ -108,7 +122,14 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
     v.addEventListener("wheel", onWheel, { passive: false });
     return () => v.removeEventListener("wheel", onWheel);
   }, []);
+  const PC_KEY: Record<string, string> = { Escape: "escape", Tab: "tab", Delete: "delete", ArrowUp: "arrow_up", ArrowDown: "arrow_down",
+    ArrowLeft: "arrow_left", ArrowRight: "arrow_right", PageUp: "page_up", PageDown: "page_down", " ": "space" };
+  const PC_CTRL: Record<string, string> = { c: "copy", v: "paste", x: "cut", a: "select_all", z: "undo", y: "redo" };
   const onKey = (e: KeyboardEvent) => {
+    if (desktop) {
+      const k = (e.ctrlKey || e.metaKey) ? PC_CTRL[e.key.toLowerCase()] : PC_KEY[e.key];
+      if (k) { send({ action: "key", key: k }); e.preventDefault(); return; }
+    }
     if (e.key === "Backspace") { send({ action: "key", key: "backspace" }); e.preventDefault(); }
     else if (e.key === "Enter") { send({ action: "key", key: "enter" }); e.preventDefault(); }
     else if (e.key === "Escape") { send({ action: "key", key: "back" }); e.preventDefault(); }
@@ -151,25 +172,44 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect 
       {!canScreen && <p className="muted">The device owner did not grant screen sharing for this session.</p>}
       <div className="stage" ref={stage}>
         <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect), ["--ar" as string]: aspect } as React.CSSProperties}
-          title={canInput ? "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys" : "view only"}>
+          title={!canInput ? "view only" : desktop ? "Click = click, hold or right-click = right click, drag = drag, wheel = scroll, type to send keys" : "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys"}>
           <video ref={video} muted playsInline autoPlay
-            onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => {
+              e.preventDefault();
+              if (desktop) { const p = point(e); if (p) send({ action: "long_press", ...p }); } // right click
+            }}
             onResize={(e) => { const v = e.currentTarget; if (v.videoWidth && v.videoHeight) { const a = v.videoWidth / v.videoHeight; setAspect(a); onAspect?.(a); } }}
             className={canInput ? "interactive" : ""} />
         </div>
         <div className="side-keys">
+          {desktop ? <>
+            <button disabled={!canInput} title="Switch window (Alt+Tab) — press again quickly to go further back" onClick={() => send({ action: "key", key: "alt_tab" })}>⇄</button>
+            <button disabled={!canInput} title="Start menu (Windows key)" onClick={() => send({ action: "key", key: "win" })}>⊞</button>
+            <button disabled={!canInput} title="Show desktop" onClick={() => send({ action: "key", key: "show_desktop" })}>▭</button>
+            <button disabled={!canInput} title="Esc" onClick={() => send({ action: "key", key: "escape" })}>Esc</button>
+            <button disabled={!canInput} className={dragMode ? "on" : ""}
+              title={dragMode ? "Finger drag = hold and drag (select, move windows). Tap to switch to scrolling" : "Finger drag = scroll. Tap to switch to hold-and-drag"}
+              onClick={() => setDragMode(!dragMode)}>{dragMode ? "✥" : "↕"}</button>
+            <details className="pc-keys">
+              <summary title="More keys">⌨</summary>
+              <div className="pc-keys-pop">
+                {PC_KEYS.map(([k, label]) => <button key={k} disabled={!canInput} onClick={() => send({ action: "key", key: k })}>{label}</button>)}
+              </div>
+            </details>
+          </> : <>
           <button disabled={!canInput} title="Back" onClick={() => send({ action: "key", key: "back" })}>◀</button>
           <button disabled={!canInput} title="Home" onClick={() => send({ action: "key", key: "home" })}>●</button>
           <button disabled={!canInput} title="Recent apps" onClick={() => send({ action: "key", key: "recents" })}>■</button>
           <button disabled={!canInput} title="Notifications" onClick={() => send({ action: "key", key: "notifications" })}>🔔</button>
           <button disabled={!canInput} title="Quick settings (brightness, Wi-Fi…)" onClick={() => send({ action: "key", key: "quick_settings" })}>☀</button>
+          </>}
           <button title="Full screen (Esc to exit)" onClick={() => {
             if (document.fullscreenElement) document.exitFullscreen(); else stage.current?.requestFullscreen().catch(() => undefined);
           }}>⛶</button>
         </div>
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (text) { send({ action: "text", text }); setText(""); } }}>
-        <input className="grow" disabled={!canInput} placeholder="Type into the selected text box on the phone" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
+        <input className="grow" disabled={!canInput} placeholder={desktop ? "Type on the laptop (goes where the cursor is)" : "Type into the selected text box on the phone"} value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
         <button disabled={!canInput || !text}>Send</button>
       </form>
       {note && <div className="error small">{note}</div>}

@@ -119,3 +119,17 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .nav a { padding: .25rem .4rem; }
 }
 .qtext { font-size: .75rem; color: var(--muted); }
+/* laptop keys */
+.side-keys button.on { border-color: var(--accent); background: #1d3a52; }
+.side-keys .pc-keys { position: relative; }
+.side-keys .pc-keys summary { list-style: none; cursor: pointer; width: 2.7rem; height: 2.7rem; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 6px; background: #212833; }
+.side-keys .pc-keys summary::-webkit-details-marker { display: none; }
+.pc-keys-pop { position: absolute; z-index: 6; right: 3.2rem; bottom: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .5rem; display: grid; grid-template-columns: repeat(3, auto); gap: .3rem; }
+.pc-keys-pop button { width: auto !important; height: auto !important; padding: .35rem .5rem !important; font-size: .8rem !important; white-space: nowrap; }
+.session-grid.landscape .side-keys { flex-wrap: wrap; justify-content: center; }
+.session-grid.landscape .pc-keys-pop { right: auto; left: 0; bottom: 3.2rem; }
+/* narrow windows: one column even when the remote screen is landscape (laptop, phone sideways) */
+@media (max-width: 1100px) {
+  .session-grid.landscape { grid-template-columns: 1fr; }
+  .session-grid.landscape .stage .screen { width: 100%; max-width: 100%; height: auto; max-height: none; }
+}

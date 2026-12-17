@@ -3,7 +3,7 @@ export interface Pt { x: number; y: number; t: number }
 
 export type RemoteInput =
   | { action: "tap" | "long_press"; x: number; y: number }
-  | { action: "swipe"; x: number; y: number; x2: number; y2: number; duration_ms: number }
+  | { action: "swipe"; x: number; y: number; x2: number; y2: number; duration_ms: number; drag?: boolean }
   | { action: "scroll"; x: number; y: number; direction: "up" | "down" | "left" | "right" }
   | { action: "key"; key: string }
   | { action: "text"; text: string };

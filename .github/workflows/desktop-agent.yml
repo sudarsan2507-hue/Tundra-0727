@@ -1,0 +1,62 @@
+name: Build HOSTLINK for laptop (Windows)
+
+on:
+  push:
+    branches: [main]
+    paths: ["HOSTLINK/desktop-agent/**", "HOSTLINK/backend/app/protocol/**", "HOSTLINK/backend/app/authentication/**", ".github/workflows/desktop-agent.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  # The laptop program's protocol must match the server's own code exactly.
+  protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r HOSTLINK/backend/requirements.txt -r HOSTLINK/desktop-agent/requirements.txt pytest pytest-asyncio
+      - run: python -m pytest -q HOSTLINK/desktop-agent/tests
+
+  exe:
+    needs: protocol
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: HOSTLINK/desktop-agent
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - name: Build HOSTLINK-laptop.exe
+        run: |
+          VERSION="1.0.${GITHUB_RUN_NUMBER}"
+          echo "VERSION = \"$VERSION\"" > hostlink_desktop/_build.py
+          pyinstaller --noconfirm --onefile --windowed --name HOSTLINK-laptop \
+            --collect-all aiortc --collect-all av --collect-all aioice --collect-all pylibsrtp \
+            --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 \
+            run.py
+          ls -la dist
+      - name: Self-test the packaged program (every part loads on Windows)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\HOSTLINK-laptop.exe -ArgumentList "--data-dir", "$env:RUNNER_TEMP\hl", "--self-test", "$env:RUNNER_TEMP\selftest.txt" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\selftest.txt"
+          if ($p.ExitCode -ne 0) { throw "self-test failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hostlink-laptop-exe
+          path: HOSTLINK/desktop-agent/dist/HOSTLINK-laptop.exe
+      - name: Publish as "latest-desktop" release (download link for the laptop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest-desktop --yes --cleanup-tag || true
+          gh release create latest-desktop dist/HOSTLINK-laptop.exe --title "HOSTLINK for laptop (Windows, latest build)" \
+            --notes "Build 1.0.${GITHUB_RUN_NUMBER} of commit ${{ github.sha }}. Download HOSTLINK-laptop.exe on the laptop and open it. Windows may say 'Windows protected your PC': click More info, then Run anyway (the program is not code-signed)."

@@ -45,12 +45,13 @@ export default function SessionPage() {
         </div>
       </div>
       {error && <div className="error">{error}</div>}
-      {s.state === "requested" && <div className="card notice">Waiting for the device owner to accept the request on the phone…</div>}
+      {s.state === "requested" && <div className="card notice">Waiting for the owner to press Allow on the device…</div>}
       {["ended", "rejected", "expired"].includes(s.state) && <div className="card notice">Session {s.state}{s.ended_by ? ` by ${s.ended_by}` : ""}{s.reason ? `: ${s.reason}` : ""}.</div>}
       {active && (
         <>
           <div className={`session-grid${landscape ? " landscape" : ""}`}>
-            <div className="card session-left"><RemoteScreen sessionId={id} canInput={canDrive && !!s.granted.remote_input} canScreen={canDrive && !!s.granted.screen} onAspect={(a) => setLandscape(a > 1)} /></div>
+            <div className="card session-left"><RemoteScreen sessionId={id} canInput={canDrive && !!s.granted.remote_input} canScreen={canDrive && !!s.granted.screen} onAspect={(a) => setLandscape(a > 1)}
+              desktop={!!device && /^(windows|macos|linux)/i.test(device.android_version)} /></div>
             <div className="session-right">
               <p className="muted small">Allowed by the owner: {Object.entries(s.granted).filter(([, v]) => v).map(([k]) => k).join(", ") || "nothing"}</p>
               {canDrive ? <DevicePanel sessionId={id} granted={s.granted} active={active} /> : <div className="card muted">Read-only: this session belongs to another user.</div>}

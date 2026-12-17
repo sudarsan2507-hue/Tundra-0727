@@ -286,7 +286,12 @@ class RemoteInputIn(BaseModel):
     y2: float | None = None
     duration_ms: int | None = Field(default=None, ge=1, le=5000)
     direction: Literal["up", "down", "left", "right"] | None = None
-    key: Literal["back", "home", "recents", "notifications", "quick_settings", "enter", "backspace"] | None = None
+    key: Literal["back", "home", "recents", "notifications", "quick_settings", "enter", "backspace",
+                 # laptops / PCs (HOSTLINK for laptop)
+                 "escape", "tab", "space", "delete", "win", "alt_tab", "task_view", "show_desktop",
+                 "copy", "paste", "cut", "select_all", "undo", "redo", "close_window", "task_manager",
+                 "arrow_up", "arrow_down", "arrow_left", "arrow_right", "page_up", "page_down"] | None = None
+    drag: bool | None = None  # laptops: a swipe drags (hold mouse button) instead of scrolling
     text: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")

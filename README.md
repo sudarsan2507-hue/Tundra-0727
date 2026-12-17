@@ -194,6 +194,20 @@ Free plan limits: the server sleeps after 15 min idle (first visit takes ~1 min)
 restart, so you may need to pair again. There is no TURN relay, so if both phones are on strict mobile
 networks the live screen may not connect — use Wi-Fi on one side or add a TURN server.
 
+## Control a laptop from your phone (Windows)
+
+1. On the laptop, download `HOSTLINK-laptop.exe` from the [**latest-desktop** release](../../releases/tag/latest-desktop)
+   and open it. Windows may say "Windows protected your PC": click **More info → Run anyway** (the program is not code-signed).
+2. Sign in with your HOSTLINK website account and click **Connect this laptop**.
+3. On your phone: HOSTLINK app → **Open controller** → the laptop → **Start remote session**.
+   The laptop asks **ALLOW** first (tick "Always allow" to skip it next time). While someone is connected a red bar
+   with **Stop** stays at the top of the laptop screen.
+
+Tap = click, hold = right click, finger drag = scroll (switch to drag with the ↕ button), plus buttons for
+Alt+Tab, Start, show desktop, Esc and a ⌨ menu (copy, paste, undo, arrows…). The laptop does not go to sleep while
+the program runs and, if you leave the option on, keeps running with the lid closed. Source and tests:
+`HOSTLINK/desktop-agent`, `HOSTLINK/tests/run-desktop-e2e.sh`.
+
 ## Quick start
 
 ```bash

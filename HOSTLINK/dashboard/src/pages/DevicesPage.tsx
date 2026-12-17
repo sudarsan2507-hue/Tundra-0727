@@ -12,7 +12,7 @@ export default function DevicesPage() {
       {error && <div className="error">{error}</div>}
       <div className="card">
         <table className="table">
-          <thead><tr><th>Name</th><th>Model</th><th>Android</th><th>Status</th><th>Battery</th><th>Last connection</th><th>Pairing</th></tr></thead>
+          <thead><tr><th>Name</th><th>Model</th><th>System</th><th>Status</th><th>Battery</th><th>Last connection</th><th>Pairing</th></tr></thead>
           <tbody>
             {devices.map((d) => (
               <tr key={d.id}>

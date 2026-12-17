@@ -61,7 +61,7 @@ export default function DeviceDetailPage() {
           <h2>Device</h2>
           <dl className="kv">
             <dt>Model</dt><dd>{[d.manufacturer, d.model].filter(Boolean).join(" ") || "–"}</dd>
-            <dt>Android</dt><dd>{d.android_version || "–"} {d.sdk_int ? `(API ${d.sdk_int})` : ""}</dd>
+            <dt>System</dt><dd>{d.android_version || "–"} {d.sdk_int ? `(API ${d.sdk_int})` : ""}</dd>
             <dt>Client app</dt><dd>{d.app_version || "–"}</dd>
             <dt>Battery</dt><dd><Battery d={d} /></dd>
             <dt>Network</dt><dd>{net.type ? `${net.type}${net.validated ? " (internet ok)" : ""}${net.metered ? " · metered" : ""}` : "–"}</dd>
