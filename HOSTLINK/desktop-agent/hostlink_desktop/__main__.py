@@ -16,6 +16,7 @@ import sys
 def main() -> None:
     ap = argparse.ArgumentParser(prog="hostlink-laptop")
     ap.add_argument("--background", action="store_true")
+    ap.add_argument("--updated", action="store_true", help=argparse.SUPPRESS)  # started by the updater
     ap.add_argument("--data-dir")
     ap.add_argument("--pair-server")
     ap.add_argument("--pair-user")
@@ -34,6 +35,8 @@ def main() -> None:
                         handlers=[logging.FileHandler(d / "hostlink.log", encoding="utf-8")] +
                                  ([logging.StreamHandler()] if sys.stderr else []))
     store = system.Store(d)
+    from . import updater
+    updater.cleanup()
     if a.pair_server and not store.paired:
         from .agent import pair_with_login
         store.data.update(pair_with_login(a.pair_server, a.pair_user or "admin", a.pair_password or "",
@@ -43,7 +46,7 @@ def main() -> None:
         store.set("trusted", sorted(set(store.get("trusted", [])) | set(a.trust)))
 
     from .ui import App
-    App(store, background=a.background).run()
+    App(store, background=a.background, updated=a.updated).run()
 
 
 def self_test(path: str) -> int:

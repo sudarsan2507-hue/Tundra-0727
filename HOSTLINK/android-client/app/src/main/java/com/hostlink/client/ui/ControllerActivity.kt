@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.content.pm.ActivityInfo
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -45,6 +47,7 @@ class ControllerActivity : Activity() {
             domStorageEnabled = true // the dashboard keeps its sign-in token here
             mediaPlaybackRequiresUserGesture = false // live screen video starts without an extra tap
         }
+        web.addJavascriptInterface(Bridge(), "HostLinkApp")
         val server = serverUrl(this)
         web.webViewClient = object : WebViewClient() {
             // stay inside the app for the HOSTLINK server; open anything else in the browser
@@ -85,6 +88,26 @@ class ControllerActivity : Activity() {
                 web.loadUrl(u + path())
             }
             .setNegativeButton("Cancel") { _, _ -> finish() }.show()
+    }
+
+    /** Lets the dashboard's full view turn the phone sideways (for a laptop screen) and hide
+     *  the phone's status and navigation bars. Only layout changes; nothing else is exposed. */
+    inner class Bridge {
+        @JavascriptInterface
+        fun setLandscape(on: Boolean) = runOnUiThread {
+            requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+
+        @JavascriptInterface
+        fun setImmersive(on: Boolean) = runOnUiThread { immersive(on) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun immersive(on: Boolean) {
+        window.decorView.systemUiVisibility = if (on) {
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        } else View.SYSTEM_UI_FLAG_VISIBLE
     }
 
     /** Which dashboard page to open first, e.g. "/pair" to show a pairing QR. */

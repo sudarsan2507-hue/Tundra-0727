@@ -133,3 +133,22 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .session-grid.landscape { grid-template-columns: 1fr; }
   .session-grid.landscape .stage .screen { width: 100%; max-width: 100%; height: auto; max-height: none; }
 }
+/* ---- labelled buttons next to the remote screen (phones cannot show hover tips) ---- */
+.side-keys .k, .side-keys .pc-keys summary { width: 3.3rem !important; height: 3.3rem !important; padding: 0 !important;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; line-height: 1; }
+.side-keys .ki { font-size: 1.05rem; }
+.side-keys .kl { font-size: .62rem; color: var(--muted); letter-spacing: .01em; }
+.side-keys .k.on .kl { color: var(--text, #e6edf3); }
+.screen { touch-action: none; }
+.screen video { will-change: transform; }
+
+/* ---- full view: only the remote screen + buttons, filling the window ---- */
+.stage.focus { position: fixed; inset: 0; z-index: 100; background: #000; padding: .3rem; gap: .35rem;
+  flex-direction: row !important; align-items: center !important; justify-content: center; }
+.stage.focus .screen { height: 100% !important; max-height: 100% !important; width: auto !important;
+  max-width: calc(100% - 7.4rem) !important; flex: 0 1 auto; border-radius: 4px; min-height: 0; }
+.stage.focus.wide .screen { width: calc(100% - 7.4rem) !important; height: auto !important; }
+.stage.focus .side-keys { display: grid !important; grid-template-columns: repeat(2, 3.3rem); gap: .3rem; align-content: center;
+  max-height: 100%; overflow-y: auto; }
+.stage.focus .pc-keys-pop { right: 0; left: auto; bottom: 3.6rem; max-height: 70vh; overflow-y: auto; }
+.stage:fullscreen { padding: .3rem; }

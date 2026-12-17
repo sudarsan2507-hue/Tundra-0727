@@ -30,6 +30,16 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   const [showStats, setShowStats] = useState(false);
   const [dragMode, setDragMode] = useState(false); // laptops: finger drag = scroll (off) or hold-and-drag (on)
   const mouseRef = useRef(false);
+  // zoom: pinch with two fingers (or ctrl + wheel, or the + / − buttons); move with two fingers
+  const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 });
+  const zoomRef = useRef(zoom); zoomRef.current = zoom;
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; mx: number; my: number; z: { s: number; x: number; y: number } } | null>(null);
+  const pinched = useRef(false);
+  // focus mode: only the remote screen and its buttons, filling the whole window (auto for a laptop on a phone)
+  const [focus, setFocus] = useState(false);
+  const autoFocused = useRef(false);
+  const usedFullscreen = useRef(false);
   const [aspect, setAspect] = useState(9 / 19.5);
   const [note, setNote] = useState<string | null>(null);
 
@@ -80,18 +90,61 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   const startStream = () => { setNote(null); live.send({ type: "stream.start", session_id: sessionId, data: opts }); };
   const stopStream = () => { live.send({ type: "stream.stop", session_id: sessionId }); viewer.current?.close(); viewer.current = null; setState("stopped"); setStats(null); };
 
+  const screenBox = () => video.current!.parentElement!.getBoundingClientRect();
+  const clampZoom = (z: { s: number; x: number; y: number }) => {
+    const r = screenBox(), sc = Math.min(5, Math.max(1, z.s));
+    return { s: sc, x: Math.min(0, Math.max(r.width - r.width * sc, z.x)), y: Math.min(0, Math.max(r.height - r.height * sc, z.y)) };
+  };
+  const zoomAt = (f: number, cx?: number, cy?: number) => {
+    const r = screenBox(), z = zoomRef.current;
+    const px = cx ?? r.width / 2, py = cy ?? r.height / 2;
+    const ux = (px - z.x) / z.s, uy = (py - z.y) / z.s, ns = z.s * f;
+    setZoom(clampZoom({ s: ns, x: px - ux * ns, y: py - uy * ns }));
+  };
+  const local = (e: { clientX: number; clientY: number }) => { const r = screenBox(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const pinchState = () => {
+    const [a, b] = [...touches.current.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!touches.current.has(e.pointerId)) return;
+    touches.current.set(e.pointerId, local(e));
+    const p0 = pinch.current;
+    if (!p0 || touches.current.size < 2) return;
+    const now = pinchState(), z = p0.z;
+    const ns = z.s * now.d / p0.d;
+    const ux = (p0.mx - z.x) / z.s, uy = (p0.my - z.y) / z.s; // the remote point that was under the fingers stays under them
+    setZoom(clampZoom({ s: ns, x: now.mx - ux * ns, y: now.my - uy * ns }));
+  };
+
   function point(e: { clientX: number; clientY: number }) {
     const v = video.current;
     if (!v) return null;
     return toVideoCoords(e.clientX, e.clientY, v.getBoundingClientRect(), v.videoWidth, v.videoHeight);
   }
   const onDown = (e: PointerEvent) => {
+    touches.current.set(e.pointerId, local(e));
+    if (touches.current.size === 2) { // second finger: this is a zoom/move, not a tap
+      down.current = null; pinched.current = true;
+      pinch.current = { ...pinchState(), z: zoomRef.current };
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+    if (touches.current.size > 2) return;
+    pinched.current = false;
     const p = point(e); if (!p) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     mouseRef.current = e.pointerType === "mouse";
     down.current = { ...p, t: performance.now() };
   };
   const onUp = (e: PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    if (pinched.current) { // end of a zoom: send nothing to the device
+      pinch.current = null;
+      if (touches.current.size === 0) pinched.current = false;
+      down.current = null;
+      return;
+    }
     const start = down.current; down.current = null;
     if (!start) return;
     const v = video.current!;
@@ -107,12 +160,15 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   // Native, non-passive listener: React's onWheel is passive, so it cannot stop the page from scrolling.
   const sendRef = useRef(send);
   sendRef.current = send;
+  const zoomAtRef = useRef(zoomAt);
+  zoomAtRef.current = zoomAt;
   useEffect(() => {
     const v = video.current;
     if (!v) return;
     let last = 0;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      if (e.ctrlKey) { const r = v.parentElement!.getBoundingClientRect(); zoomAtRef.current(e.deltaY < 0 ? 1.25 : 0.8, e.clientX - r.left, e.clientY - r.top); return; }
       const now = performance.now();
       if (now - last < 250) return; // one phone scroll per wheel "flick"
       last = now;
@@ -137,6 +193,47 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
   };
 
   const streaming = !!viewer.current;
+  const playing = !!stats;
+  const sideways = aspect > 1;
+  const phoneSized = typeof window !== "undefined" && Math.min(window.innerWidth, window.innerHeight) < 600;
+  // a laptop on a phone: go straight to the full view once the picture arrives
+  useEffect(() => {
+    if (desktop && phoneSized && playing && !autoFocused.current) { autoFocused.current = true; setFocus(true); }
+    if (!playing) autoFocused.current = false;
+  }, [desktop, phoneSized, playing]);
+  // inside the HOSTLINK app: turn the phone sideways and hide the phone's bars in the full view
+  useEffect(() => {
+    const bridge = (window as unknown as { HostLinkApp?: { setLandscape?: (on: boolean) => void; setImmersive?: (on: boolean) => void } }).HostLinkApp;
+    bridge?.setLandscape?.(focus && sideways);
+    bridge?.setImmersive?.(focus);
+    return () => { bridge?.setLandscape?.(false); bridge?.setImmersive?.(false); };
+  }, [focus, sideways]);
+  useEffect(() => {
+    const onFs = () => { if (!document.fullscreenElement && usedFullscreen.current) { usedFullscreen.current = false; setFocus(false); } };
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+  useEffect(() => { setZoom({ s: 1, x: 0, y: 0 }); }, [focus, aspect]);
+  const toggleFocus = () => {
+    if (focus) {
+      setFocus(false);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+      return;
+    }
+    setFocus(true);
+    // browsers: real full screen too, and sideways for a landscape screen (ignored where not allowed)
+    stage.current?.requestFullscreen?.().then(() => {
+      usedFullscreen.current = true;
+      const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+      if (sideways) o?.lock?.("landscape").catch(() => undefined);
+    }).catch(() => undefined);
+  };
+  const typeText = () => { const t = window.prompt(desktop ? "Type on the laptop" : "Type on the phone"); if (t) send({ action: "text", text: t.slice(0, 1000) }); };
+  const K = ({ icon, label, title, onClick, disabled, on }: { icon: string; label: string; title?: string; onClick: () => void; disabled?: boolean; on?: boolean }) => (
+    <button type="button" className={`k${on ? " on" : ""}`} disabled={disabled} title={title ?? label} onClick={onClick}>
+      <span className="ki">{icon}</span><span className="kl">{label}</span>
+    </button>
+  );
   const dot = stats ? (stats.quality === "good" ? "green" : stats.quality === "fair" ? "amber" : stats.quality === "poor" ? "red" : "grey") : "grey";
   const statsTitle = stats ? `${stats.width}×${stats.height} · ${stats.fps} fps · ${stats.kbps} kbps · RTT ${stats.rttMs ?? "–"} ms · ${stats.route}` : "";
   return (
@@ -170,11 +267,13 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
         {!stats && state !== "idle" && <span className="muted small">{state}</span>}
       </div>
       {!canScreen && <p className="muted">The device owner did not grant screen sharing for this session.</p>}
-      <div className="stage" ref={stage}>
+      <div className={`stage${focus ? " focus" : ""}${sideways ? " wide" : ""}`} ref={stage}>
         <div className="screen" tabIndex={0} onKeyDown={onKey} style={{ aspectRatio: String(aspect), ["--ar" as string]: aspect } as React.CSSProperties}
           title={!canInput ? "view only" : desktop ? "Click = click, hold or right-click = right click, drag = drag, wheel = scroll, type to send keys" : "Click = tap, drag = swipe, hold = long press, wheel = scroll, type to send keys"}>
           <video ref={video} muted playsInline autoPlay
-            onPointerDown={onDown} onPointerUp={onUp} onContextMenu={(e) => {
+            onPointerDown={onDown} onPointerUp={onUp} onPointerMove={onMove}
+            onPointerCancel={(e) => { touches.current.delete(e.pointerId); pinch.current = null; down.current = null; if (!touches.current.size) pinched.current = false; }}
+            style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`, transformOrigin: "0 0" }} onContextMenu={(e) => {
               e.preventDefault();
               if (desktop) { const p = point(e); if (p) send({ action: "long_press", ...p }); } // right click
             }}
@@ -183,29 +282,31 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
         </div>
         <div className="side-keys">
           {desktop ? <>
-            <button disabled={!canInput} title="Switch window (Alt+Tab) — press again quickly to go further back" onClick={() => send({ action: "key", key: "alt_tab" })}>⇄</button>
-            <button disabled={!canInput} title="Start menu (Windows key)" onClick={() => send({ action: "key", key: "win" })}>⊞</button>
-            <button disabled={!canInput} title="Show desktop" onClick={() => send({ action: "key", key: "show_desktop" })}>▭</button>
-            <button disabled={!canInput} title="Esc" onClick={() => send({ action: "key", key: "escape" })}>Esc</button>
-            <button disabled={!canInput} className={dragMode ? "on" : ""}
-              title={dragMode ? "Finger drag = hold and drag (select, move windows). Tap to switch to scrolling" : "Finger drag = scroll. Tap to switch to hold-and-drag"}
-              onClick={() => setDragMode(!dragMode)}>{dragMode ? "✥" : "↕"}</button>
+            <K icon="⇄" label="Switch" title="Switch window (Alt+Tab). Tap again quickly to go further back" disabled={!canInput} onClick={() => send({ action: "key", key: "alt_tab" })} />
+            <K icon="⊞" label="Start" title="Start menu (Windows key)" disabled={!canInput} onClick={() => send({ action: "key", key: "win" })} />
+            <K icon="▭" label="Desktop" title="Show desktop" disabled={!canInput} onClick={() => send({ action: "key", key: "show_desktop" })} />
+            <K icon="Esc" label="Cancel" title="Esc" disabled={!canInput} onClick={() => send({ action: "key", key: "escape" })} />
+            <K icon={dragMode ? "✥" : "↕"} label={dragMode ? "Drag" : "Scroll"} on={dragMode} disabled={!canInput}
+              title={dragMode ? "Finger drag = hold and drag (select, move windows). Tap for scrolling" : "Finger drag = scroll. Tap for hold-and-drag"}
+              onClick={() => setDragMode(!dragMode)} />
             <details className="pc-keys">
-              <summary title="More keys">⌨</summary>
+              <summary title="More keys"><span className="ki">⌨</span><span className="kl">Keys</span></summary>
               <div className="pc-keys-pop">
-                {PC_KEYS.map(([k, label]) => <button key={k} disabled={!canInput} onClick={() => send({ action: "key", key: k })}>{label}</button>)}
+                {PC_KEYS.map(([k, label]) => <button type="button" key={k} disabled={!canInput} onClick={() => send({ action: "key", key: k })}>{label}</button>)}
               </div>
             </details>
           </> : <>
-          <button disabled={!canInput} title="Back" onClick={() => send({ action: "key", key: "back" })}>◀</button>
-          <button disabled={!canInput} title="Home" onClick={() => send({ action: "key", key: "home" })}>●</button>
-          <button disabled={!canInput} title="Recent apps" onClick={() => send({ action: "key", key: "recents" })}>■</button>
-          <button disabled={!canInput} title="Notifications" onClick={() => send({ action: "key", key: "notifications" })}>🔔</button>
-          <button disabled={!canInput} title="Quick settings (brightness, Wi-Fi…)" onClick={() => send({ action: "key", key: "quick_settings" })}>☀</button>
+            <K icon="◀" label="Back" disabled={!canInput} onClick={() => send({ action: "key", key: "back" })} />
+            <K icon="●" label="Home" disabled={!canInput} onClick={() => send({ action: "key", key: "home" })} />
+            <K icon="■" label="Apps" title="Recent apps" disabled={!canInput} onClick={() => send({ action: "key", key: "recents" })} />
+            <K icon="🔔" label="Alerts" title="Notifications" disabled={!canInput} onClick={() => send({ action: "key", key: "notifications" })} />
+            <K icon="☀" label="Quick" title="Quick settings (brightness, Wi-Fi…)" disabled={!canInput} onClick={() => send({ action: "key", key: "quick_settings" })} />
           </>}
-          <button title="Full screen (Esc to exit)" onClick={() => {
-            if (document.fullscreenElement) document.exitFullscreen(); else stage.current?.requestFullscreen().catch(() => undefined);
-          }}>⛶</button>
+          {focus && <K icon="✎" label="Type" title="Type text" disabled={!canInput} onClick={typeText} />}
+          <K icon="＋" label="Zoom" title="Zoom in (or pinch with two fingers)" onClick={() => zoomAt(1.5)} />
+          <K icon="－" label="Out" title="Zoom out" disabled={zoom.s <= 1} onClick={() => zoomAt(1 / 1.5)} />
+          {zoom.s > 1 && <K icon="1×" label="Reset" title="Back to normal size" onClick={() => setZoom({ s: 1, x: 0, y: 0 })} />}
+          <K icon={focus ? "✕" : "⛶"} label={focus ? "Exit" : "Full"} title={focus ? "Leave full view" : "Full view"} onClick={toggleFocus} />
         </div>
       </div>
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (text) { send({ action: "text", text }); setText(""); } }}>

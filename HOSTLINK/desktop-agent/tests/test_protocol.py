@@ -51,3 +51,29 @@ def test_store_secret_roundtrip(tmp_path):
     st.save()
     st2 = system.Store(tmp_path)
     assert st2.paired and st2.secret() == b"abc" and st2.get("stay_awake") is True
+
+
+def test_update_version_and_swap(tmp_path):
+    from hostlink_desktop import updater
+    assert updater.build_number("1.0.57") == 57 and updater.build_number("dev") == 0
+    exe, new = tmp_path / "HOSTLINK-laptop.exe", tmp_path / "HOSTLINK-laptop.new.exe"
+    exe.write_bytes(b"old"); new.write_bytes(b"new")
+    old = updater.swap(new, exe)
+    assert exe.read_bytes() == b"new" and old.read_bytes() == b"old" and not new.exists()
+
+
+def test_update_download_rejects_bad_checksum(tmp_path, monkeypatch):
+    import hashlib
+    import httpx
+    from hostlink_desktop import updater
+    body = b"x" * 1000
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, content=body))
+    monkeypatch.setattr(httpx, "stream", lambda method, url, **kw: httpx.Client(transport=transport).stream(method, url))
+    good = {"url": "https://example.invalid/a.exe", "sha256": hashlib.sha256(body).hexdigest()}
+    assert updater.download(good, tmp_path / "a.exe").read_bytes() == body
+    try:
+        updater.download({**good, "sha256": "0" * 64}, tmp_path / "b.exe")
+    except ValueError:
+        assert not (tmp_path / "b.exe").exists()
+        return
+    raise AssertionError("damaged download accepted")

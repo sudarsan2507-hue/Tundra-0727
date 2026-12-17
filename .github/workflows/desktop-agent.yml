@@ -43,6 +43,10 @@ jobs:
             --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 \
             run.py
           ls -la dist
+          SHA=$(sha256sum dist/HOSTLINK-laptop.exe | cut -d' ' -f1)
+          printf '{"version": "%s", "build": %d, "url": "https://github.com/%s/releases/download/latest-desktop/HOSTLINK-laptop.exe", "sha256": "%s"}\n' \
+            "$VERSION" "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" "$SHA" > dist/version.json
+          cat dist/version.json
       - name: Self-test the packaged program (every part loads on Windows)
         shell: pwsh
         run: |
@@ -58,5 +62,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest-desktop --yes --cleanup-tag || true
-          gh release create latest-desktop dist/HOSTLINK-laptop.exe --title "HOSTLINK for laptop (Windows, latest build)" \
+          gh release create latest-desktop dist/HOSTLINK-laptop.exe dist/version.json --title "HOSTLINK for laptop (Windows, latest build)" \
             --notes "Build 1.0.${GITHUB_RUN_NUMBER} of commit ${{ github.sha }}. Download HOSTLINK-laptop.exe on the laptop and open it. Windows may say 'Windows protected your PC': click More info, then Run anyway (the program is not code-signed)."

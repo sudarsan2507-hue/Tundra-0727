@@ -8,7 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import VERSION, system
+from . import VERSION, system, updater
 from .agent import Agent, pair_with_code, pair_with_login
 
 DEFAULT_SERVER = "https://hostlink-ailo.onrender.com"
@@ -16,7 +16,7 @@ GREEN, RED, MUTED = "#2e7d32", "#c62828", "#6b7280"
 
 
 class App:
-    def __init__(self, store: system.Store, background: bool = False):
+    def __init__(self, store: system.Store, background: bool = False, updated: bool = False):
         self.store = store
         self.q: queue.Queue = queue.Queue()
         self.root = tk.Tk()
@@ -35,6 +35,12 @@ class App:
         self.apply_power()
         self.agent.start()
         self.root.after(100, self.poll)
+        self.update_info: dict | None = None
+        self.updating = False
+        if updater.can_update():
+            self.root.after(15_000, self.check_update)  # then every 6 hours
+        if updated:
+            self.status.set(f"● Updated to v{VERSION}")
         if background:
             self.root.iconify()
 
@@ -86,7 +92,7 @@ class App:
         ttk.Label(b, textvariable=self.status, font=("Segoe UI", 11)).pack(anchor="w", pady=(0, 8))
         ttk.Label(b, text="✓ Ready. From your phone: HOSTLINK → Open controller → this laptop.",
                   foreground=GREEN, wraplength=400).pack(anchor="w", pady=(0, 10))
-        for key, text in (("stay_awake", "Never sleep while HOSTLINK runs (until the battery is empty)"),
+        for key, text in (("stay_awake", "Never sleep (until the battery is empty)"),
                           ("lid_keep_running", "Keep working when the lid is closed"),
                           ("autostart", "Start HOSTLINK when Windows starts")):
             if key != "stay_awake" and not system.WIN:
@@ -101,7 +107,9 @@ class App:
                 row.pack(fill="x")
                 ttk.Label(row, text=who).pack(side="left")
                 ttk.Button(row, text="Ask me again", command=lambda w=who: self.untrust(w)).pack(side="right")
-        ttk.Button(b, text="Disconnect this laptop (unpair)", command=self.unpair).pack(fill="x", pady=(16, 0))
+        if updater.can_update():
+            ttk.Button(b, text="Check for updates", command=lambda: self.check_update(manual=True)).pack(fill="x", pady=(16, 0))
+        ttk.Button(b, text="Disconnect this laptop (unpair)", command=self.unpair).pack(fill="x", pady=(8, 0))
 
     # ---------------------------------------------------------------- options
     def set_option(self, key, value):
@@ -127,6 +135,57 @@ class App:
             self.agent.stop_session()
             self.store.unpair()
             self.render()
+
+    # ---------------------------------------------------------------- updates (like the phone app)
+    def check_update(self, manual: bool = False):
+        if not manual:
+            self.root.after(6 * 3600_000, self.check_update)
+        if self.updating:
+            return
+        threading.Thread(target=lambda: self.q.put(("update", {"info": updater.check(), "manual": manual})), daemon=True).start()
+
+    def on_update(self, info, manual):
+        if info is None:
+            if manual:
+                messagebox.showinfo("HOSTLINK", f"You have the latest version (v{VERSION}).")
+            return
+        if self.bar is not None:  # never interrupt a session: ask again in 10 minutes
+            self.root.after(600_000, self.check_update)
+            return
+        self.root.deiconify()
+        if messagebox.askyesno("Update available", f"HOSTLINK for laptop v{info.get('version')} is ready (you have v{VERSION}).\n\nUpdate now? It restarts by itself."):
+            self.updating = True
+            self.status.set("Downloading update…")
+            import sys
+            from pathlib import Path
+            exe = Path(sys.executable)
+            target = exe.with_name(exe.stem + ".new" + exe.suffix)
+
+            def work():
+                try:
+                    new = updater.download(info, target, lambda pct: self.q.put(("update_progress", {"pct": pct})))
+                    self.q.put(("update_ready", {"path": str(new)}))
+                except Exception as e:
+                    self.q.put(("update_failed", {"error": str(e)}))
+            threading.Thread(target=work, daemon=True).start()
+
+    def on_update_progress(self, pct):
+        self.status.set(f"Downloading update… {pct}%" if pct >= 0 else "Downloading update…")
+
+    def on_update_failed(self, error):
+        self.updating = False
+        self.status.set("Update failed")
+        messagebox.showerror("Update failed", f"{error}\n\nHOSTLINK keeps running the current version.")
+
+    def on_update_ready(self, path):
+        from pathlib import Path
+        try:
+            self.agent.shutdown()
+            updater.install_and_restart(Path(path))
+        except Exception as e:
+            self.on_update_failed(f"could not install: {e}")
+            return
+        self.root.after(800, self.root.destroy)
 
     # ---------------------------------------------------------------- events from the network thread
     def poll(self):

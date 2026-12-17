@@ -13,7 +13,7 @@ const pointer = () => execSync("xdotool getmouselocation").toString(); // x:640 
 const waitFor = async (fn, what, ms = 10000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return; await new Promise((r) => setTimeout(r, 200)); } throw new Error(`timed out: ${what}`); };
 
 const browser = await chromium.launch({ args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] });
-const page = MOBILE ? await (await browser.newContext({ ...devices["Pixel 7"] })).newPage()
+const page = MOBILE ? await (await browser.newContext({ ...devices[process.env.LAND ? "Pixel 7 landscape" : "Pixel 7"] })).newPage()
   : await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
 page.on("console", (m) => { if (m.type() === "error") console.log("[browser]", m.text()); });
 try {
@@ -45,12 +45,39 @@ try {
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${OUT}/desktop-session.png` });
 
+  if (MOBILE) {
+    // a laptop on a phone opens straight in the full view
+    await page.waitForSelector(".stage.focus", { timeout: 5000 });
+    const vb = await page.locator(".screen").boundingBox();
+    step(`full view on: laptop picture ${Math.round(vb.width)}x${Math.round(vb.height)} of ${page.viewportSize().width}x${page.viewportSize().height} screen`);
+    await page.screenshot({ path: `${OUT}/desktop-focus.png` });
+    const scale = () => page.evaluate(() => Number(/scale\(([\d.]+)\)/.exec(document.querySelector("video").style.transform)?.[1] ?? 1));
+    await page.click("button[title^='Zoom in']");
+    if (Math.abs((await scale()) - 1.5) > 0.01) throw new Error("zoom button did not zoom");
+    await page.click("button[title='Back to normal size']");
+    // two-finger pinch (real touch events) zooms in and sends nothing to the laptop
+    const before = target()[1];
+    const cdp = await page.context().newCDPSession(page);
+    const c = { x: vb.x + vb.width / 2, y: vb.y + vb.height / 2 };
+    const tp = (d) => [{ x: c.x - d, y: c.y, id: 1 }, { x: c.x + d, y: c.y, id: 2 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: tp(20) });
+    for (let d = 30; d <= 90; d += 10) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: tp(d) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(500);
+    const z = await scale();
+    if (z < 2) throw new Error(`pinch did not zoom (scale ${z})`);
+    if (target()[1] !== before) throw new Error("pinch was sent to the laptop as a click");
+    step(`pinch zoom works (x${z.toFixed(1)}) and is not sent as a click`);
+    await page.screenshot({ path: `${OUT}/desktop-zoomed.png` });
+    await page.click("button[title='Back to normal size']");
+  }
   const box = await page.locator("video").boundingBox();
   const at = (fx, fy) => [box.x + box.width * fx, box.y + box.height * fy];
   // click the text box in the middle of the laptop screen
   if (MOBILE) await page.touchscreen.tap(...at(0.5, 0.5)); else await page.mouse.click(...at(0.5, 0.5));
   await waitFor(() => /x:6[34]\d y:3[56]\d/.test(pointer()) && target()[1].includes("L"), "click at the centre of the laptop screen");
   step(`click arrived: pointer ${pointer().split(" screen")[0]}`);
+  if (MOBILE) { await page.click("button[title='Leave full view']"); step("left the full view"); }
   await page.fill("input[placeholder^='Type on the laptop']", "hello laptop");
   await page.click("button:text-is('Send')");
   await waitFor(() => target()[0] === "hello laptop", "typed text in the laptop app");
