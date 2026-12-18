@@ -139,9 +139,9 @@ class ControllerActivity : Activity() {
         panel.addView(spinner)
         panel.addView(panelTitle)
         panel.addView(panelText)
-        panel.addView(Ui.row(this,
-            Ui.button(this, "Retry") { retries = 0; reload() },
-            Ui.button(this, "Change address", color = 0xFF6B7280.toInt()) { askServer() }))
+        // one under the other: side by side, the first button took the whole width and hid the second
+        panel.addView(Ui.button(this, "Retry") { retries = 0; reload() })
+        panel.addView(Ui.button(this, "Change address", color = 0xFF6B7280.toInt()) { askServer() })
         frame.addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
@@ -161,7 +161,7 @@ class ControllerActivity : Activity() {
     }
 
     private fun askServer() {
-        val input = EditText(this).apply { hint = "https://your-hostlink.onrender.com"; setText(serverUrl(this@ControllerActivity) ?: DEFAULT_SERVER) }
+        val input = EditText(this).apply { hint = DEFAULT_SERVER; setText(serverUrl(this@ControllerActivity) ?: DEFAULT_SERVER) }
         AlertDialog.Builder(this).setTitle("HOSTLINK website address").setView(input).setCancelable(false)
             .setPositiveButton("Open") { _, _ ->
                 var u = input.text.toString().trim().trimEnd('/')
@@ -219,6 +219,8 @@ class ControllerActivity : Activity() {
         /** The address typed here ("Change address"), else the server this phone is paired with. */
         fun serverUrl(ctx: Context): String? =
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_URL, null)
+                ?.takeUnless { "your-hostlink" in it } // the example address an older version could save
                 ?: (ctx.applicationContext as HostLinkApp).prefs.serverUrl?.trimEnd('/')
+                ?: DEFAULT_SERVER
     }
 }
