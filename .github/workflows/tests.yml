@@ -34,7 +34,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest
+        # the protocol test checks the agent against the backend's own crypto code
+        run: pip install -r requirements.txt -r ../backend/requirements.txt pytest
       - name: Run tests
         run: python -m pytest -q tests
 
