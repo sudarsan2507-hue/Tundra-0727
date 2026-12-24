@@ -51,6 +51,11 @@ class PatternTrack(VideoStreamTrack):
         return frame
 
 
+
+def _append_line(path, line: str) -> None:
+    with path.open("a") as f:
+        f.write(line + "\n")
+
 async def run(state: dict, input_log: Path) -> None:
     dev = HlpDevice(state["ws_url"], state["device_id"], base64.b64decode(state["device_secret"]))
     info = await dev.connect()
@@ -64,7 +69,7 @@ async def run(state: dict, input_log: Path) -> None:
             await asyncio.sleep(info["heartbeat_interval"])
             await dev.send(MessageType.DEVICE_HEARTBEAT, {})
 
-    asyncio.create_task(heartbeat())
+    heartbeat_task = asyncio.create_task(heartbeat())  # keep a reference so it is not garbage-collected
     while True:
         m = await dev.recv(timeout=3600)
         t, sid, p = m["type"], m.get("session_id"), m.get("payload") or {}
@@ -92,8 +97,7 @@ async def run(state: dict, input_log: Path) -> None:
             await pc.close()
             pc = None
         elif t == "REMOTE_INPUT":
-            with input_log.open("a") as f:
-                f.write(json.dumps({"ts": time.time(), **p}) + "\n")
+            await asyncio.to_thread(_append_line, input_log, json.dumps({"ts": time.time(), **p}))
             log.info("input %s", p)
         elif t == "COMMAND_REQUEST":
             await dev.send(MessageType.COMMAND_RESPONSE, {"command_id": p["command_id"], "ok": True,

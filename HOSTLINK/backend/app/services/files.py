@@ -6,6 +6,7 @@ the device uploads/downloads over HTTPS. Integrity is verified with SHA-256 on b
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -53,15 +54,19 @@ async def _store_stream(path: Path, chunks: AsyncIterator[bytes], limit: int,
     size = 0
     tmp = path.with_suffix(".part")
     try:
-        with open(tmp, "wb") as f:
+        # file I/O runs in a worker thread so it never blocks the event loop
+        f = await asyncio.to_thread(tmp.open, "wb")
+        try:
             async for chunk in chunks:
                 size += len(chunk)
                 if size > limit:
                     raise SessionError(413, "file too large")
                 h.update(chunk)
-                f.write(chunk)
+                await asyncio.to_thread(f.write, chunk)
                 if on_progress:
                     await on_progress(size)
+        finally:
+            await asyncio.to_thread(f.close)
         os.replace(tmp, path)
     finally:
         if tmp.exists():

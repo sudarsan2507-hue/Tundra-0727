@@ -123,10 +123,13 @@ class Agent:
                 self.emit("status", text=f"Connected to {self.store.get('server', '').split('://')[-1]}", ok=True)
                 await self.send_status()
                 hb = asyncio.create_task(self._heartbeat(info.get("heartbeat_interval", 25)))
+                handlers: set[asyncio.Task] = set()  # hold references so running handlers are not garbage-collected
                 try:
                     while True:
                         m = await self.conn.recv(timeout=info.get("heartbeat_interval", 25) * 3)
-                        asyncio.create_task(self._handle(m))
+                        task = asyncio.create_task(self._handle(m))
+                        handlers.add(task)
+                        task.add_done_callback(handlers.discard)
                 finally:
                     hb.cancel()
             except AuthError as e:

@@ -266,7 +266,9 @@ export default function RemoteScreen({ sessionId, canInput, canScreen, onAspect,
         {!streaming
           ? <button className="primary" disabled={!canScreen} onClick={startStream}>Start screen view</button>
           : <button onClick={stopStream}>Stop screen view</button>}
-        {stats && <span className={`qdot ${dot}`} title={statsTitle} onClick={() => setShowStats(!showStats)} />}
+        {stats && <span className={`qdot ${dot}`} title={statsTitle} role="button" tabIndex={0}
+          onClick={() => setShowStats(!showStats)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setShowStats(!showStats); } }} />}
         {stats && showStats && <span className="qtext">{statsTitle}</span>}
         <details className="settings">
           <summary title="Video settings">⚙</summary>

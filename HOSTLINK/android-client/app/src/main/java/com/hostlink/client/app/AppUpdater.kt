@@ -65,7 +65,7 @@ object AppUpdater {
             }
             val digest = md.digest().joinToString("") { "%02x".format(it) }
             if (!digest.equals(info.sha256, ignoreCase = true)) {
-                target.delete()
+                if (!target.delete()) Log.w(TAG, "could not delete corrupted update $target")
                 throw SecurityException("downloaded update is corrupted (SHA-256 mismatch)")
             }
         }

@@ -80,8 +80,14 @@ class Connection:
         self.seq += 1
         return self.seq
 
+    @staticmethod
+    def _tls_context() -> ssl.SSLContext:
+        ctx = ssl.create_default_context()
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # never fall back to TLS 1.0 or 1.1
+        return ctx
+
     async def connect(self) -> dict:
-        kw = {"ssl": ssl.create_default_context()} if self.ws_url.startswith("wss") else {}
+        kw = {"ssl": self._tls_context()} if self.ws_url.startswith("wss") else {}
         self.ws = await websockets.connect(self.ws_url, max_size=2**20, open_timeout=20, ping_interval=20, **kw)
         cn = secrets.token_hex(16)
         await self.ws.send(encode_frame(make_body("DEVICE_AUTH", {

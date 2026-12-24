@@ -120,7 +120,7 @@ class FileTransferManager(
                 log.add("file.received", "$name, sha256 verified")
             }
         } catch (e: Exception) {
-            target.delete()
+            if (!target.delete()) Log.w(TAG, "could not delete partial file $target")
             if (!job.cancelled) {
                 Log.w(TAG, "download $id failed", e)
                 report(job.sessionId, id, "failed", 0, e.message?.take(200))
